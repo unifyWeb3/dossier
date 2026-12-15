@@ -3,7 +3,7 @@ FRESH ?=
 ABLATION_N ?= 60   # the SelfGraph-retrieve ablation costs 9-90 s/question here, so it runs on the first N eval questions
 FLAGS := $(if $(FRESH),--fresh,)
 
-.PHONY: video setup data split evalset hydradb-up hydradb-down ingest eval report test serve up replay
+.PHONY: video setup data split evalset hydradb-up hydradb-down ingest eval report test check serve up replay
 
 setup:            ## python 3.12 venv + deps (uv)
 	uv venv --python 3.12 .venv
@@ -39,6 +39,10 @@ replay:
 
 test:
 	$(PY) -m pytest -q tests
+
+check:            ## verify the regenerated results/summary.json matches the committed numbers (stable fields, no latency)
+	git show HEAD:results/summary.json > /tmp/committed_summary.json
+	$(PY) scripts/check_results.py /tmp/committed_summary.json results/summary.json
 
 serve:            ## live UI (needs HydraDB up and ingest done)
 	$(PY) -m uvicorn dossier.server:app --host 127.0.0.1 --port 8000

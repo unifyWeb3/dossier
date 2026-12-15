@@ -14,3 +14,4 @@ video/out/
 *.mp3
 *.m4a
 .vercel/
+artifacts/ingested.txt

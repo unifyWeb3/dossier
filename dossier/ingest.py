@@ -12,13 +12,12 @@ async def main():
     load_env()
     urls = None if "--all" in sys.argv else set(evidence_urls(eval_ids()))
     arts = [a for a in corpus() if urls is None or a["url"] in urls]
-    done_f = ROOT / "artifacts/ingested.txt"
-    done = set(done_f.read_text().split("\n")) if done_f.exists() else set()
     warn = open(ROOT / "artifacts/ingest_warnings.jsonl", "a")
     t0 = time.time(); n = 0
     async with SelfGraph.from_env(level="balanced") as g:
         for a in arts:
-            if a["url"] in done:
+            # idempotent + resumable: the graph itself is the record of what is ingested (the Article entity is written LAST)
+            if await g.entities.get(article_id(a["url"])) is not None:
                 continue
             ts = time.time()
             aid, oid = article_id(a["url"]), outlet_id(a["source"])
@@ -31,15 +30,14 @@ async def main():
                 "relations": [{"from_entity": oid, "type": "PUBLISHED", "to_entity": aid,
                                "properties": {"published_at": a["published_at"]}}],
             }
-            r1 = await g.insert.facts(facts, source_id="meta:" + a["url"], event_time=a["published_at"])
             r2 = await g.insert.text(f'{a["title"]}\n\n{a["body"]}', source_id=a["url"],
                                      event_time=a["published_at"],
                                      metadata={"title": a["title"], "outlet": a["source"], "published_at": a["published_at"]})
+            r1 = await g.insert.facts(facts, source_id="meta:" + a["url"], event_time=a["published_at"])
             for w in list(r1.warnings) + list(r2.warnings):
                 warn.write(json.dumps({"url": a["url"], "code": w.code, "msg": w.message[:300]}) + "\n")
-            done.add(a["url"]); n += 1
-            done_f.write_text("\n".join(sorted(done)))
+            n += 1
             print(f"{n}/{len(arts)} {time.time()-ts:.1f}s total {time.time()-t0:.0f}s", flush=True)
-    print("DONE", len(done))
+    print("DONE", n, "new;", len(arts), "in scope")
 
 asyncio.run(main())

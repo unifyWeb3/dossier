@@ -82,7 +82,28 @@ make eval FRESH=1     # ignore the cache and re-ask the model
 make test
 make up               # live UI at http://127.0.0.1:8000 (HydraDB + FastAPI)
 ```
+`make check` verifies the regenerated numbers match the committed ones (stable fields only, latency excluded) and `.github/workflows/eval.yml` does the same in CI without any API key.
 The UI and `make eval` call the same function, `Dossier.ask()` in `dossier/answer.py`.
+
+## API (one call)
+`make up` serves `POST /api/ask` on http://127.0.0.1:8000 (`dossier/server.py`); the UI calls the same route, and the route calls the same `Dossier.ask()` as `make eval`.
+
+```bash
+curl -s http://127.0.0.1:8000/api/ask -H 'content-type: application/json' \
+  -d '{"question": "What did The Verge report about the Cybertruck?", "as_of": "2023-11-09", "mode": "dossier"}'
+```
+
+Body: `question` (string, required), `as_of` (`YYYY-MM-DD`, optional: answer only from articles published on or before it), `mode` (default `dossier`) — one of `dossier` (outlet/date edges + as-of), `compare` (the `dossier` receipt plus one `sides` summary per named outlet), `vector`, `bm25`, `vector_outlet` (same outlet/date filter, no graph), `graph` (plain SelfGraph retrieve, the ablation).
+
+Response fields:
+- `answer`, `abstained` — the extracted answer and whether it abstained ("Insufficient information"; no LLM call is spent when nothing passes the filter).
+- `citations[n, outlet, date, title, url, snippet, cited, after_as_of]` — every numbered passage the model was shown; `cited` flags the ones the text references, `after_as_of` flags a passage dated after the cutoff.
+- `path`, `outlets` — what was walked (outlet-routed walk and per-outlet article counts, vector/BM25 top-k, SelfGraph retrieve, or a retrieval error) and the outlets named in the question.
+- `prompt_tokens`, `completion_tokens`, `usd` — tokens and the assumed-price cost (see the USD note under Results).
+- `retrieval_s`, `generation_s` — retrieval and generation timing.
+- `leaks_in_context` — passages in the context dated after `as_of` (the receipt's `leaks` counts the subset the answer also cited).
+
+`text` (raw model output), `retrieval_reason`, `retrieval_error`, `cached` and `total_s` come back too. `GET /api/examples`, `GET /api/summary` and `GET /api/mode` expose the sample questions, the committed summary and a liveness flag.
 
 ## Demo video
 `make video` renders `video/out/dossier.mp4` (Remotion, installed locally in `video/`): 82 s in six timed sections (hook, what it is, how it works, as-of, proof, close). Put a voiceover at `video/public/voiceover.mp3` (or `.m4a`) before rendering and it plays from the first frame; without it the video has on-screen captions and no audio. The proof chart reads `results/summary.json`.

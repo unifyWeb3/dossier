@@ -1,0 +1,56 @@
+name: eval
+
+# Replays the committed cache/ (LLM answers + SelfGraph retrievals) and re-runs retrieval, scoring and
+# reporting, then verifies the regenerated results/summary.json against the committed one.
+# No API key is needed and no secret is used: NVIDIA_API_KEY stays empty in .env.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+
+      - name: "Configure environment (no key: the cached run makes no LLM calls)"
+        run: cp .env.example .env
+
+      - name: Save the committed summary
+        run: git show HEAD:results/summary.json > /tmp/committed_summary.json
+
+      - name: Install dependencies
+        run: make setup
+
+      - name: Fetch data, split, eval set
+        run: make data && make split evalset
+
+      - name: Start HydraDB
+        run: make hydradb-up
+
+      - name: Run eval (replays cache/, no LLM calls)
+        run: make eval
+
+      - name: Verify the regenerated numbers match the committed ones
+        run: .venv/bin/python scripts/check_results.py /tmp/committed_summary.json results/summary.json
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-results
+          path: |
+            results/
+            artifacts/ingest_warnings.jsonl
+          if-no-files-found: warn
+
+      - name: HydraDB logs (on failure)
+        if: failure()
+        run: docker logs hydradb 2>&1 | tail -50 || true

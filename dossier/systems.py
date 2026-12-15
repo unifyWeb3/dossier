@@ -24,8 +24,8 @@ class Store:
     def __init__(self):
         import faiss
         from sentence_transformers import SentenceTransformer
-        # Corpus scope: the articles ingested into HydraDB (evidence of the eval slice). Both arms use exactly this set.
-        done = set((ROOT / "artifacts/ingested.txt").read_text().split("\n"))
+        # Corpus scope: the evidence articles of the 200 eval questions (what `make ingest` loads into HydraDB). Every arm uses exactly this set.
+        done = set(evidence_urls(eval_ids()))
         self.arts = {a["url"]: a for a in corpus() if a["url"] in done}
         self.chunks = []  # dicts: url, text
         for a in self.arts.values():
