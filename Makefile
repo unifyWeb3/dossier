@@ -27,7 +27,7 @@ ingest:           ## idempotent, resumable: evidence articles of the 200 queries
 	$(PY) -m dossier.ingest
 
 eval: ingest      ## ingest + vector / SelfGraph-ablation / Dossier on 200 questions + results table. FRESH=1 bypasses the LLM cache
-	$(PY) -m dossier.run_eval --systems vector,dossier $(FLAGS)
+	$(PY) -m dossier.run_eval --systems vector,bm25,vector_outlet,dossier $(FLAGS)
 	$(PY) -m dossier.run_eval --systems graph --n $(ABLATION_N) $(FLAGS)
 	$(PY) -m dossier.report
 	$(PY) -m dossier.export_replay

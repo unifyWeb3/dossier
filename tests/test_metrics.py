@@ -14,3 +14,11 @@ def test_insufficient_and_bootstrap():
     assert is_insufficient('The answer to the question is "Insufficient information"')
     d, lo, hi = bootstrap_diff([1, 1, 0, 1] * 25, [0, 1, 0, 0] * 25)
     assert lo < d < hi and d > 0
+
+
+def test_robust_parse_fixes_punctuation_artifact():
+    assert not official("No. The article says otherwise.", "no")          # verbatim rule misses it
+    assert official_robust("No. The article says otherwise.", "no")
+    assert not official_robust("Yes. They agree.", "no")                  # yes/no must not match each other
+    assert strict_robust("yes", "Yes") and not strict_robust("Yes, but no", "no")
+    assert parse_answer('x The answer to the question is "Sam"') == "Sam"

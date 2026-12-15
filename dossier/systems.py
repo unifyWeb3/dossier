@@ -145,3 +145,22 @@ async def retrieve_graph_routed(g, store, q):
     if not allowed:
         return await retrieve_graph(g, store, q) | {"routed": False}
     return _routed(store, q, outs, allowed, graph_path=walked)
+
+
+class BM25:
+    """Plain BM25 (k1=1.5, b=0.75) over the same chunks. Baseline only; no outlet or date awareness."""
+    def __init__(self, texts):
+        from collections import Counter
+        self.tok = lambda t: re.findall(r"[a-z0-9]+", t.lower())
+        docs = [self.tok(t) for t in texts]
+        self.tf = [Counter(d) for d in docs]; self.len = np.array([len(d) for d in docs], float); self.avg = self.len.mean()
+        df = Counter(w for d in docs for w in set(d)); n = len(docs)
+        self.idf = {w: np.log(1 + (n - c + 0.5) / (c + 0.5)) for w, c in df.items()}
+
+    def rank(self, q, k=60):
+        qs = set(self.tok(q)); sc = np.zeros(len(self.tf))
+        for i, tf in enumerate(self.tf):
+            for w in qs:
+                f = tf.get(w, 0)
+                if f: sc[i] += self.idf[w] * f * 2.5 / (f + 1.5 * (0.25 + 0.75 * self.len[i] / self.avg))
+        return [int(i) for i in np.argsort(-sc)[:k]]

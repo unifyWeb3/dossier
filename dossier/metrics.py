@@ -41,3 +41,29 @@ def bootstrap_diff(a, b, n=1000, seed=13):
     idx = rng.integers(0, len(a), (n, len(a)))
     d = (a[idx] - b[idx]).mean(1)
     return float(a.mean() - b.mean()), float(np.percentile(d, 2.5)), float(np.percentile(d, 97.5))
+
+
+# ---- robust parse (ours, NOT part of the benchmark) ---------------------------------------------------------------
+# The model rarely writes the required phrase 'The answer to the question is "..."', so the verbatim rule falls back to the
+# whole text and compares whitespace tokens with punctuation attached ("No." != "no"). This parser is applied identically to
+# every system. It was added after seeing test outputs, so it is reported NEXT TO the verbatim score, never instead of it.
+def parse_answer(text: str) -> str:
+    m = re.search(r'The answer to the question is "(.*?)"', text)
+    if m:
+        return m.group(1)
+    lines = [l for l in text.strip().split("\n") if l.strip()]
+    first = lines[0].strip() if lines else ""
+    words = re.findall(r"[a-z0-9']+", first.lower())
+    return words[0] if words and words[0] in ("yes", "no") else first
+
+
+def _tok(s: str):
+    return set(re.findall(r"[a-z0-9']+", s.lower()))
+
+
+def official_robust(model_text: str, gold: str) -> bool:
+    return bool(_tok(parse_answer(model_text)) & _tok(gold))
+
+
+def strict_robust(model_text: str, gold: str) -> bool:
+    return norm(parse_answer(model_text)) == norm(gold)

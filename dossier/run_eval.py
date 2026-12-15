@@ -5,7 +5,7 @@ import argparse, asyncio, json, time
 from dossier.answer import *
 from dossier.metrics import *
 
-SYSTEMS = ["vector", "graph", "dossier"]   # graph = ablation: no outlet/date routing
+SYSTEMS = ["vector", "bm25", "vector_outlet", "graph", "dossier"]   # graph = ablation: no outlet/date routing
 
 
 async def run(args):

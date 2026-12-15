@@ -73,7 +73,7 @@ export const Dossier: React.FC<{ voice: string }> = ({ voice }) => {
             <Sequence from={asof.dur / 2} durationInFrames={asof.dur / 2}><Shot src="shot_asof.png" /></Sequence></div>
         </Frame></Sequence>
       <Sequence from={proof.from} durationInFrames={proof.dur}>
-        <Frame caption="Proof: MultiHop-RAG, 200 questions, same model, prompt and budget. Every number comes from make eval.">
+        <Frame caption="Proof: 200 MultiHop-RAG questions, same model, prompt and budget. Control: vector RAG given the same outlet and date filter matches Dossier, so the filter does the work.">
           {V && D ? <div style={{ marginTop: 100 }}>
             <Fade><div style={{ fontSize: 34, color: C.mute, marginBottom: 30 }}>MultiHop-RAG &middot; {D.n} questions &middot; same model, prompt and context budget</div></Fade>
             <Sequence from={396} layout="none"><div style={{ marginBottom: 26 }}><Fade><div style={{ fontSize: 34, color: C.mute, marginBottom: 6 }}>Temporal questions with a later-dated article in the context</div></Fade>
