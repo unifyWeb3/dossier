@@ -6,7 +6,9 @@
 | SelfGraph retrieve (ablation: no outlet/date edges) | 60 | 56.7 | 70.0 | 70.0 | 0 | 0 | 29.2 | 5.8 | 3608 | 0.00073 | 39.18 | 64.65 | 0 / 0 of 15 |
 | Dossier (HydraDB outlet/date edges + as-of) | 200 | 57.5 | 73.5 | 72.5 | 0 | 0 | 72.3 | 43.2 | 2996 | 0.00062 | 1.17 | 31.71 | 0 / 0 of 45 |
 
-Official accuracy by question type, robust parse % (verbatim in brackets):
+### Accuracy by question type
+
+Robust parse % (verbatim in brackets):
 
 | System | inference_query | comparison_query | temporal_query | null_query |
 |---|---|---|---|---|
@@ -16,7 +18,9 @@ Official accuracy by question type, robust parse % (verbatim in brackets):
 | SelfGraph retrieve (ablation: no outlet/date edges) | 95.7 (91.3) n=23 | 50.0 (14.3) n=14 | 46.7 (33.3) n=15 | 75.0 (75.0) n=8 |
 | Dossier (HydraDB outlet/date edges + as-of) | 92.2 (92.2) n=64 | 64.2 (29.9) n=67 | 62.2 (42.2) n=45 | 70.8 (70.8) n=24 |
 
-Null handling (%): share of null_query answered 'Insufficient information' (higher is better) / share of answerable questions wrongly abstained (lower is better):
+### Null handling
+
+Share of null_query answered 'Insufficient information' (higher is better) / share of answerable questions wrongly abstained (lower is better):
 
 - Vector RAG (bge-small + FAISS): 79.2 / 13.1
 - BM25 keyword search: 75.0 / 8.5
@@ -24,7 +28,9 @@ Null handling (%): share of null_query answered 'Insufficient information' (high
 - SelfGraph retrieve (ablation: no outlet/date edges): 75.0 / 21.2
 - Dossier (HydraDB outlet/date edges + as-of): 70.8 / 8.5
 
-Paired bootstrap, 95% CI of the accuracy difference in points (1,000 resamples, seed 13); verbatim and robust parse:
+### Paired bootstrap
+
+95% CI of the accuracy difference in points (1,000 resamples, seed 13); verbatim and robust parse:
 
 - dossier-vector: verbatim +1.0 [-5.5, 7.5]; robust +0.5 [-6.0, 6.5]; n=200
 - dossier-vector_outlet: verbatim -0.5 [-2.5, 1.5]; robust -0.5 [-2.5, 1.5]; n=200

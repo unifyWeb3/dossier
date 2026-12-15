@@ -62,13 +62,13 @@ def main():
          "|" + "---|" * 14]
     for s, m in out["systems"].items():
         L.append(f"| {NAMES[s]} | {m['n']} | {m['official']} | {m['official_robust']} | {m['strict_robust']} | {m['blank']} | {m['retrieval_errors']} | {m['recall_pct']} | {m['all_evidence_pct']} | {m['prompt_tokens_per_q']} | {m['usd_per_q']:.5f} | {m['latency_p50_s']} | {m['latency_p95_s']} | {m['temporal_cited_leaks']} / {m['temporal_questions_with_leak_in_context']} of {m['temporal_n']} |")
-    L += ["", "Official accuracy by question type, robust parse % (verbatim in brackets):", "", "| System | " + " | ".join(TYPES) + " |", "|---|" + "---|" * len(TYPES)]
+    L += ["", "### Accuracy by question type", "", "Robust parse % (verbatim in brackets):", "", "| System | " + " | ".join(TYPES) + " |", "|---|" + "---|" * len(TYPES)]
     for s, m in out["systems"].items():
         L.append(f"| {NAMES[s]} | " + " | ".join(f"{m['by_type'][t]['official_robust']} ({m['by_type'][t]['official']}) n={m['by_type'][t]['n']}" if t in m["by_type"] else "-" for t in TYPES) + " |")
-    L += ["", "Null handling (%): share of null_query answered 'Insufficient information' (higher is better) / share of answerable questions wrongly abstained (lower is better):", ""]
+    L += ["", "### Null handling", "", "Share of null_query answered 'Insufficient information' (higher is better) / share of answerable questions wrongly abstained (lower is better):", ""]
     for s, m in out["systems"].items():
         L.append(f"- {NAMES[s]}: {m['null_precision_pct']} / {m['false_abstain_pct']}")
-    L += ["", "Paired bootstrap, 95% CI of the accuracy difference in points (1,000 resamples, seed 13); verbatim and robust parse:", ""]
+    L += ["", "### Paired bootstrap", "", "95% CI of the accuracy difference in points (1,000 resamples, seed 13); verbatim and robust parse:", ""]
     for k in [k for k in out["pairs"] if k.endswith(":official")]:
         b = k.replace(":official", ""); v, r = out["pairs"][k], out["pairs"][b + ":official_robust"]
         L.append(f"- {b}: verbatim {v['diff_pts']:+} [{v['ci95'][0]}, {v['ci95'][1]}]; robust {r['diff_pts']:+} [{r['ci95'][0]}, {r['ci95'][1]}]; n={v['n']}")
