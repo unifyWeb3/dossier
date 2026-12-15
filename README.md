@@ -111,6 +111,8 @@ Response fields:
 - Draft issues for the HydraDB and SelfGraph maintainers are in `docs/UPSTREAM_ISSUES.md` (not filed).
 
 ## Demo video
+**Watch it: https://youtu.be/VzFN4pVNHsA**
+
 `make video` renders `video/out/dossier.mp4` (Remotion, installed locally in `video/`): 82 s in six timed sections (hook, what it is, how it works, as-of, proof, close). Put a voiceover at `video/public/voiceover.mp3` (or `.m4a`) before rendering and it plays from the first frame; without it the video has on-screen captions and no audio. The proof chart reads `results/summary.json`.
 
 ## Deploy (static replay)
