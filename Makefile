@@ -6,7 +6,7 @@ FLAGS := $(if $(FRESH),--fresh,)
 .PHONY: verify video setup data split evalset hydradb-up hydradb-down ingest eval report test check serve up replay
 
 setup:            ## python 3.12 venv + deps (uv)
-	uv venv --python 3.12 .venv
+	uv venv --python 3.12 --allow-existing .venv
 	uv pip install --python .venv/bin/python --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match \
 	  torch sentence-transformers faiss-cpu numpy tiktoken openai pyyaml fastapi uvicorn pytest selfgraph==0.3.0 spacy \
 	  "en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl"
