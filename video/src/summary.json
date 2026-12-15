@@ -1,0 +1,102 @@
+{
+ "systems": {
+  "vector": {
+   "n": 200,
+   "official": 56.5,
+   "strict": 55.0,
+   "by_type": {
+    "inference_query": {
+     "n": 64,
+     "official": 93.8,
+     "strict": 89.1
+    },
+    "comparison_query": {
+     "n": 67,
+     "official": 26.9,
+     "strict": 23.9
+    },
+    "temporal_query": {
+     "n": 45,
+     "official": 35.6,
+     "strict": 40.0
+    },
+    "null_query": {
+     "n": 24,
+     "official": 79.2,
+     "strict": 79.2
+    }
+   },
+   "blank": 0,
+   "recall_pct": 60.8,
+   "null_precision_pct": 79.2,
+   "false_abstain_pct": 13.1,
+   "prompt_tokens_per_q": 2987,
+   "completion_tokens_per_q": 24.1,
+   "usd_per_q": 0.000612,
+   "latency_p50_s": 0.73,
+   "latency_p95_s": 2.59,
+   "retrieval_p50_s": 0.08,
+   "temporal_n": 45,
+   "temporal_cited_leaks": 0,
+   "temporal_questions_with_leak_in_context": 13
+  },
+  "dossier": {
+   "n": 200,
+   "official": 57.5,
+   "strict": 57.0,
+   "by_type": {
+    "inference_query": {
+     "n": 64,
+     "official": 92.2,
+     "strict": 90.6
+    },
+    "comparison_query": {
+     "n": 67,
+     "official": 29.9,
+     "strict": 29.9
+    },
+    "temporal_query": {
+     "n": 45,
+     "official": 42.2,
+     "strict": 42.2
+    },
+    "null_query": {
+     "n": 24,
+     "official": 70.8,
+     "strict": 70.8
+    }
+   },
+   "blank": 0,
+   "recall_pct": 72.3,
+   "null_precision_pct": 70.8,
+   "false_abstain_pct": 8.5,
+   "prompt_tokens_per_q": 2996,
+   "completion_tokens_per_q": 28.9,
+   "usd_per_q": 0.000617,
+   "latency_p50_s": 1.06,
+   "latency_p95_s": 34.59,
+   "retrieval_p50_s": 0.28,
+   "temporal_n": 45,
+   "temporal_cited_leaks": 0,
+   "temporal_questions_with_leak_in_context": 0
+  }
+ },
+ "pairs": {
+  "dossier-vector:official": {
+   "n": 200,
+   "diff_pts": 1.0,
+   "ci95": [
+    -5.5,
+    7.5
+   ]
+  },
+  "dossier-vector:strict": {
+   "n": 200,
+   "diff_pts": 2.0,
+   "ci95": [
+    -4.0,
+    8.0
+   ]
+  }
+ }
+}

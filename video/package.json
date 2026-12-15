@@ -1,0 +1,1 @@
+{"name":"dossier-video","private":true,"version":"0.0.1","scripts":{"render":"remotion render src/index.ts Dossier out/dossier.mp4 --browser-executable=$BROWSER --concurrency=2"},"dependencies":{"@remotion/cli":"^4.0.550","react":"^19.3.1","react-dom":"^19.3.1","remotion":"^4.0.550"}}

@@ -58,6 +58,10 @@ def main():
     for k, v in out["pairs"].items():
         L.append(f"- {k}: {v['diff_pts']:+} pts, CI [{v['ci95'][0]}, {v['ci95'][1]}], n={v['n']}")
     (R / "TABLE.md").write_text("\n".join(L) + "\n"); print("\n".join(L))
+    rd = ROOT / "README.md"
+    if rd.exists() and "<!-- TABLE:start -->" in rd.read_text():
+        t = rd.read_text(); a, rest = t.split("<!-- TABLE:start -->"); _, b = rest.split("<!-- TABLE:end -->")
+        rd.write_text(a + "<!-- TABLE:start -->\n" + "\n".join(L) + "\n<!-- TABLE:end -->" + b)
 
 if __name__ == "__main__":
     main()

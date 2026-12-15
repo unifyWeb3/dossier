@@ -35,7 +35,7 @@ button.go:disabled{opacity:.5;cursor:wait}
 .answer{font-size:17px;line-height:1.45}.answer .pred{font-weight:600}
 .cols{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
 table{width:100%;border-collapse:collapse;font-size:12.5px}th{font-weight:500;color:var(--mute);text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
-td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}td.num,th.num{text-align:right;font-family:var(--mono)}
+td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}td.num,th.num{text-align:right;font-family:var(--mono);white-space:nowrap}
 tr.leak td{background:rgba(224,112,95,.10)}tr.cited td:first-child{box-shadow:inset 2px 0 var(--acc)}
 .path li{margin:3px 0}.path{padding-left:18px;margin:6px 0}
 .meta{display:flex;gap:18px;flex-wrap:wrap;color:var(--mute);font-size:12px;font-family:var(--mono);margin-top:8px}
@@ -84,8 +84,12 @@ async function boot() {
   $("#rail").innerHTML = qs.map((q, i) => `<button class="q" data-i="${i}"><small>${esc(q.type.replace("_query",""))}</small>${esc(q.query.slice(0,150))}</button>`).join("");
   document.querySelectorAll(".q").forEach(b => b.onclick = () => pick(qs[b.dataset.i], b));
   if (!LIVE) { $("#question").readOnly = true; $("#asof").style.display = "none"; $("#asofsel").style.display = ""; }
-  pick(qs[0], document.querySelector(".q"));
-  renderProof();
+  const P = new URLSearchParams(location.search), qi = +(P.get("q") || 0);
+  if (P.get("vs") === "0") $("#vs").checked = false;
+  pick(qs[qi], document.querySelectorAll(".q")[qi]);
+  if (P.get("asof") && !LIVE) { $("#asofsel").selectedIndex = +P.get("asof"); show(); }
+  await renderProof();
+  if (P.get("tab") === "proof") $("#t-proof").click();
 }
 
 function pick(q, btn) {
@@ -122,7 +126,7 @@ const goldNote = q => q.gold ? `<p class="mute" style="font-size:12px">Benchmark
 function render(a, title, isVector) {
   const cites = a.citations || [], leaks = a.leaks_in_context || 0;
   const ans = a.abstained ? `<span class="badge bad">abstained</span>${esc(a.text || a.output || "Insufficient information")}`
-    : `<span class="pred">${esc(a.answer || a.pred)}</span><div class="mute" style="font-size:13px;margin-top:6px">${esc(((a.text || a.output) || "").slice(0, 700))}</div>`;
+    : `<span class="pred">${esc(a.answer || a.pred)}</span>${(((a.text || a.output) || "").trim() !== (a.answer || a.pred || "").trim()) ? `<div class="mute" style="font-size:13px;margin-top:6px">${esc(((a.text || a.output) || "").slice(0, 700))}</div>` : ""}`;
   const sides = (a.sides || []).length > 1 ? `<div class="cols" style="margin:12px 0">${a.sides.map(s => `
     <div class="card side" style="margin:0"><h4>${esc(s.outlet)}</h4><div>${esc(s.summary)}</div>
     <div class="snip" style="margin-top:6px">${s.citations.map(c => `[${c.n}] ${esc(c.date)}`).join("  ")}</div></div>`).join("")}</div>` : "";
