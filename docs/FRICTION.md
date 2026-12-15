@@ -8,3 +8,4 @@
 6. **Ingest speed varies.** ~1 s/article alone, 8-18 s/article while another CPU-heavy job (embedding) competes for 4 cores.
 7. **Passage ids carry no URL.** `sv:<hash>:chunk:n`; to map a passage back to its article we match passage text against the same chunker's output.
 8. **Ingest smoke-test rows** (`smoke://x`, a made-up company) remain in the store; they match no benchmark query.
+9. **HydraDB's 30 s query limit kills plain `retrieve()` under load.** With another CPU-heavy job running, SelfGraph `retrieve()` raised `StoreError: cypher_edge_sources exceeded query timeout after 29999 ms; limit is 29999 ms`, which crashed the first ablation run at 19 questions. The pipeline now records such failures as `retrieval_error` (counted in the results table, no answer generated) instead of crashing. Anchored edge walks (`neighbors()`) never hit it.

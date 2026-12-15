@@ -25,7 +25,7 @@ def summarize(rows):
     return {"n": n, "official": pct(np.mean([r["official"] for r in rows])), "strict": pct(np.mean([r["strict"] for r in rows])),
             "by_type": {t: {"n": sum(r["type"] == t for r in rows), "official": pct(np.mean([r["official"] for r in rows if r["type"] == t])),
                             "strict": pct(np.mean([r["strict"] for r in rows if r["type"] == t]))} for t in TYPES if any(r["type"] == t for r in rows)},
-            "blank": sum(r["blank"] for r in rows), "recall_pct": pct(np.mean(rec)),
+            "blank": sum(r["blank"] for r in rows), "retrieval_errors": sum(bool(r.get("retrieval_error")) for r in rows), "recall_pct": pct(np.mean(rec)),
             "null_precision_pct": pct(np.mean([r["abstained"] for r in nul])) if nul else None,
             "false_abstain_pct": pct(np.mean([r["abstained"] for r in non])) if non else None,
             "prompt_tokens_per_q": round(np.mean([r["prompt_tokens"] for r in rows])), "completion_tokens_per_q": round(np.mean([r["completion_tokens"] for r in rows]), 1),
@@ -45,9 +45,9 @@ def main():
                 diff, lo, hi = bootstrap_diff([ra[i][key] for i in common], [rb[i][key] for i in common])
                 out["pairs"][f"{a}-{b}:{key}"] = {"n": len(common), "diff_pts": round(100 * diff, 1), "ci95": [round(100 * lo, 1), round(100 * hi, 1)]}
     (R / "summary.json").write_text(json.dumps(out, indent=1))
-    L = ["| System | n | Official acc % | Strict acc % | Blank | Recall % | Prompt tok/q | USD/q* | p50 s | p95 s | Temporal leaks (cited / qs with leak in ctx) |", "|---|---|---|---|---|---|---|---|---|---|---|"]
+    L = ["| System | n | Official acc % | Strict acc % | Blank | Retrieval errors | Recall % | Prompt tok/q | USD/q* | p50 s | p95 s | Temporal leaks (cited / qs with leak in ctx) |", "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for s, m in out["systems"].items():
-        L.append(f"| {NAMES[s]} | {m['n']} | {m['official']} | {m['strict']} | {m['blank']} | {m['recall_pct']} | {m['prompt_tokens_per_q']} | {m['usd_per_q']:.5f} | {m['latency_p50_s']} | {m['latency_p95_s']} | {m['temporal_cited_leaks']} / {m['temporal_questions_with_leak_in_context']} of {m['temporal_n']} |")
+        L.append(f"| {NAMES[s]} | {m['n']} | {m['official']} | {m['strict']} | {m['blank']} | {m['retrieval_errors']} | {m['recall_pct']} | {m['prompt_tokens_per_q']} | {m['usd_per_q']:.5f} | {m['latency_p50_s']} | {m['latency_p95_s']} | {m['temporal_cited_leaks']} / {m['temporal_questions_with_leak_in_context']} of {m['temporal_n']} |")
     L += ["", "Official accuracy by question type (%):", "", "| System | " + " | ".join(TYPES) + " |", "|---|" + "---|" * len(TYPES)]
     for s, m in out["systems"].items():
         L.append(f"| {NAMES[s]} | " + " | ".join(f"{m['by_type'][t]['official']} (n={m['by_type'][t]['n']})" if t in m["by_type"] else "-" for t in TYPES) + " |")

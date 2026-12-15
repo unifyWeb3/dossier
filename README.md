@@ -14,13 +14,45 @@ Open the **static replay** (recorded answers from `make eval`, no backend, no ke
 200 questions, a stratified slice of **our own** frozen test split (MultiHop-RAG has no official split; see [docs/PROTOCOL.md](docs/PROTOCOL.md)). Same LLM, prompt, 3,000-token context budget and temperature 0 for every system. Official = the benchmark's own lenient word-set rule.
 
 <!-- TABLE:start -->
+| System | n | Official acc % | Strict acc % | Blank | Retrieval errors | Recall % | Prompt tok/q | USD/q* | p50 s | p95 s | Temporal leaks (cited / qs with leak in ctx) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Vector RAG (bge-small + FAISS) | 200 | 56.5 | 55.0 | 0 | 0 | 60.8 | 2987 | 0.00061 | 0.73 | 2.59 | 0 / 13 of 45 |
+| SelfGraph retrieve (ablation: no outlet/date edges) | 19 | 52.6 | 52.6 | 0 | 0 | 22.9 | 3629 | 0.00073 | 76.54 | 155.54 | 0 / 0 of 6 |
+| Dossier (as-of + outlet/date routing) | 200 | 57.5 | 57.0 | 0 | 0 | 72.3 | 2996 | 0.00062 | 1.06 | 34.59 | 0 / 0 of 45 |
+
+Official accuracy by question type (%):
+
+| System | inference_query | comparison_query | temporal_query | null_query |
+|---|---|---|---|---|
+| Vector RAG (bge-small + FAISS) | 93.8 (n=64) | 26.9 (n=67) | 35.6 (n=45) | 79.2 (n=24) |
+| SelfGraph retrieve (ablation: no outlet/date edges) | 100.0 (n=7) | 0.0 (n=3) | 16.7 (n=6) | 66.7 (n=3) |
+| Dossier (as-of + outlet/date routing) | 92.2 (n=64) | 29.9 (n=67) | 42.2 (n=45) | 70.8 (n=24) |
+
+Null handling (%): share of null_query answered 'Insufficient information' (higher is better) / share of answerable questions wrongly abstained (lower is better):
+
+- Vector RAG (bge-small + FAISS): 79.2 / 13.1
+- SelfGraph retrieve (ablation: no outlet/date edges): 66.7 / 31.2
+- Dossier (as-of + outlet/date routing): 70.8 / 8.5
+
+Paired bootstrap, 95% CI of the accuracy difference in points (1,000 resamples, seed 13):
+
+- dossier-vector:official: +1.0 pts, CI [-5.5, 7.5], n=200
+- dossier-vector:strict: +2.0 pts, CI [-4.0, 8.0], n=200
+- dossier-graph:official: +10.5 pts, CI [0.0, 26.3], n=19
+- dossier-graph:strict: +10.5 pts, CI [0.0, 26.3], n=19
+- graph-vector:official: -26.3 pts, CI [-47.4, -10.5], n=19
+- graph-vector:strict: -21.1 pts, CI [-37.0, -5.3], n=19
 <!-- TABLE:end -->
 
 \* USD = tokens x an **assumed** reference price (`PRICE_IN/PRICE_OUT` in `dossier/answer.py`); the NVIDIA endpoint used here is free tier, so no money was billed. Latency: generation time is the first uncached call's, retrieval is measured each run.
 
 ### Reading the table honestly
 See the generated numbers above. Points that hold regardless of them:
-- The only claims we make are those the table supports; where Dossier does not beat vector RAG (check the per-type and null rows) we do not claim it.
+- **Accuracy: no demonstrated gain.** Dossier's official accuracy is a point or so above vector RAG, but the paired bootstrap CI includes zero, so we do not claim an accuracy win. Win/loss counts per type are close to even.
+- **What does differ** (and is mechanical, not noise): evidence recall in the context is higher, and no passage dated after an as-of date reaches the model (vector RAG put such passages in the context for a number of temporal questions, see the leak column). Both come from the outlet/date edges.
+- **Null questions are worse.** Dossier abstains less often than vector RAG on null queries (see "Null handling"); its routing hands the model a full context even when nothing supports an answer.
+- **Latency.** p50 is about a second. The p95 tail is the questions that name no outlet: they fall back to plain SelfGraph `retrieve()`, which is slow on this graph (FRICTION.md #4). Questions that name outlets use anchored edge walks (~0.3 s retrieval).
+- The only claims we make are those the table supports.
 - **Limits.** Corpus = the 195 evidence articles of the 200 queries, for *both* systems (easier than the full 609). One model, one run, n=200: read the bootstrap CIs. The graph ablation (`SelfGraph retrieve`, no outlet/date routing) takes 9-52 s per question on this graph; if its row has fewer than 200 questions, that is why, and the paired comparison uses only the questions it finished. spaCy extraction is sparse (FRICTION.md #5), so entity edges do little; the routing runs on the outlet/date edges we write ourselves. A hybrid baseline, ablation sweeps, and `check_answerable` gating were skipped for time. As-of date filtering could also be done with vector metadata filters; we do not claim the graph is the only way to get it.
 - **As-of does not guarantee abstention.** It guarantees no passage dated after the cutoff reaches the model. When the cutoff is before the reporting but the outlets have older, unrelated articles, the model can still answer from those: in one recorded demo (replay question 5, cutoff 2023-09-30) it named an unrelated person instead of abstaining. Comparison and temporal questions (yes/no) are weak for *both* systems in the table.
 - Skipped for time: hybrid (BM25+vector) baseline, full 609-article corpus, dev-split tuning (nothing was tuned).
@@ -37,6 +69,9 @@ make test
 make up               # live UI at http://127.0.0.1:8000 (HydraDB + FastAPI)
 ```
 The UI and `make eval` call the same function, `Dossier.ask()` in `dossier/answer.py`.
+
+## Demo video
+`make video` renders `video/out/dossier.mp4` (Remotion, installed locally in `video/`): 82 s in six timed sections (hook, what it is, how it works, as-of, proof, close). Put a voiceover at `video/public/voiceover.mp3` (or `.m4a`) before rendering and it plays from the first frame; without it the video has on-screen captions and no audio. The proof chart reads `results/summary.json`.
 
 ## Deploy (static replay)
 `site/` is a static page plus `replay.json` exported by `make replay`. It needs no API keys and no backend (Vercel cannot run HydraDB). The page says so.

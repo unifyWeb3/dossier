@@ -1,8 +1,9 @@
 PY := PYTHONPATH=. .venv/bin/python
 FRESH ?=
+ABLATION_N ?= 60   # the SelfGraph-retrieve ablation costs 9-90 s/question here, so it runs on the first N eval questions
 FLAGS := $(if $(FRESH),--fresh,)
 
-.PHONY: setup data split evalset hydradb-up hydradb-down ingest eval report test serve up replay
+.PHONY: video setup data split evalset hydradb-up hydradb-down ingest eval report test serve up replay
 
 setup:            ## python 3.12 venv + deps (uv)
 	uv venv --python 3.12 .venv
@@ -27,7 +28,7 @@ ingest:           ## idempotent, resumable: evidence articles of the 200 queries
 
 eval: ingest      ## ingest + vector / SelfGraph-ablation / Dossier on 200 questions + results table. FRESH=1 bypasses the LLM cache
 	$(PY) -m dossier.run_eval --systems vector,dossier $(FLAGS)
-	$(PY) -m dossier.run_eval --systems graph $(FLAGS)
+	$(PY) -m dossier.run_eval --systems graph --n $(ABLATION_N) $(FLAGS)
 	$(PY) -m dossier.report
 	$(PY) -m dossier.export_replay
 
@@ -42,3 +43,6 @@ test:
 serve:            ## live UI (needs HydraDB up and ingest done)
 	$(PY) -m uvicorn dossier.server:app --host 127.0.0.1 --port 8000
 up: hydradb-up ingest serve
+
+video:            ## render video/out/dossier.mp4 (drop video/public/voiceover.mp3 or .m4a first for audio; otherwise captions only)
+	scripts/render_video.sh

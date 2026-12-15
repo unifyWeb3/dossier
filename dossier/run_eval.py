@@ -25,7 +25,7 @@ async def run(args):
                     rows[j] = {"system": sysname, "qid": i, "type": it["question_type"], "query": it["query"], "gold": it["answer"],
                         "output": a["text"], "pred": a["answer"], "official": official(a["text"], it["answer"]),
                         "strict": strict(a["text"], it["answer"]), "blank": not a["text"].strip(),
-                        "abstained": a["abstained"], "recall": (len(ev & got) / len(ev)) if ev else None,
+                        "abstained": a["abstained"], "retrieval_error": a["retrieval_error"], "recall": (len(ev & got) / len(ev)) if ev else None,
                         "as_of": as_of, "leaks": a["leaks"], "leaks_in_context": a["leaks_in_context"],
                         "prompt_tokens": a["prompt_tokens"], "completion_tokens": a["completion_tokens"], "usd": a["usd"],
                         "retrieval_s": a["retrieval_s"], "generation_s": a["generation_s"], "cached": a["cached"],
@@ -34,7 +34,7 @@ async def run(args):
             await asyncio.gather(*[one(j, i) for j, i in enumerate(ids)])
             part.close(); n = len(rows)
             print(f"{sysname}: n={n} official={sum(r['official'] for r in rows)/n:.3f} strict={sum(r['strict'] for r in rows)/n:.3f} "
-                  f"blank={sum(r['blank'] for r in rows)} abstained={sum(r['abstained'] for r in rows)}", flush=True)
+                  f"blank={sum(r['blank'] for r in rows)} abstained={sum(r['abstained'] for r in rows)} retrieval_errors={sum(bool(r['retrieval_error']) for r in rows)}", flush=True)
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()

@@ -90,9 +90,14 @@ class Dossier:
     async def ask(self, question, as_of=None, mode="dossier", fresh=False):
         st = self.store; t0 = time.time()
         outs = st.named_outlets(question) if mode == "dossier" else []
-        if mode == "vector": r = self._vector(question)
-        elif mode == "dossier" and outs: r = await self._routed(question, as_of, outs)
-        else: r = await self._graph_plain(question, as_of)
+        err = None
+        try:
+            if mode == "vector": r = self._vector(question)
+            elif mode == "dossier" and outs: r = await self._routed(question, as_of, outs)
+            else: r = await self._graph_plain(question, as_of)
+        except Exception as e:   # e.g. HydraDB's 30 s query limit on unanchored SelfGraph retrieve (FRICTION.md #9)
+            err = f"{type(e).__name__}: {str(e)[:120]}"
+            r = {"context": "", "records": [], "reason": "retrieval_error", "path": {"kind": "retrieval error", "error": err}}
         t1 = time.time()
         cutoff = eod(as_of)
         cites = []
@@ -101,11 +106,11 @@ class Dossier:
             cites.append({"n": rec["n"], "url": rec["url"], "outlet": a["source"], "date": a["published_at"][:10],
                           "title": a["title"], "snippet": rec["snippet"], "after_as_of": bool(cutoff and a["published_at"] > cutoff)})
         out = {"question": question, "mode": mode, "as_of": as_of, "outlets": outs, "citations": cites,
-               "path": r["path"], "retrieval_reason": r["reason"], "abstained": False, "text": "", "answer": "",
+               "path": r["path"], "retrieval_reason": r["reason"], "retrieval_error": err, "abstained": False, "text": "", "answer": "",
                "prompt_tokens": 0, "completion_tokens": 0, "usd": 0.0, "generation_s": 0.0, "cached": None}
         if not r["context"].strip():   # nothing the graph can support: abstain without spending an LLM call
             out.update(abstained=True, answer="Insufficient information",
-                       text=f"Insufficient information: nothing published on or before {as_of} supports this question." if as_of
+                       text="Retrieval failed (store query timeout); no answer was generated." if err else f"Insufficient information: nothing published on or before {as_of} supports this question." if as_of
                        else "Insufficient information: the graph holds nothing matching this question.")
         else:
             msg = [{"role": "user", "content": PROMPT.format(context=r["context"], question=question)}]
