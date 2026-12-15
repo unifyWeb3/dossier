@@ -5,8 +5,8 @@ import summary from "./summary.json";
 export const FPS = 30;
 // Six sections = the six voiceover beats. Edit `sec` to retime; audio (if present) is one file played from frame 0.
 export const SECTIONS = [
-  { id: "hook", sec: 8 }, { id: "what", sec: 11 }, { id: "how", sec: 16 },
-  { id: "asof", sec: 20 }, { id: "proof", sec: 16 }, { id: "close", sec: 11 },
+  { id: "hook", sec: 18.8 }, { id: "what", sec: 4.5 }, { id: "how", sec: 26 },
+  { id: "asof", sec: 7.2 }, { id: "proof", sec: 28.5 }, { id: "close", sec: 16.1 },
 ];
 const C = { bg: "#0e0e0f", ink: "#ececee", mute: "#8d8d95", acc: "#d6b25e", line: "#26262a", ok: "#5fb98a", bad: "#e0705f" };
 const sans = "Inter, system-ui, sans-serif", mono = "ui-monospace, 'IBM Plex Mono', monospace";
@@ -39,8 +39,8 @@ const S = summary as any;
 const V = S.systems?.vector, D = S.systems?.dossier;
 
 export const Dossier: React.FC<{ voice: string }> = ({ voice }) => {
-  let t = 0; const at = (sec: number) => { const s = t; t += sec * FPS; return s; };
-  const [hook, what, how, asof, proof, close] = SECTIONS.map((s) => ({ from: at(s.sec), dur: s.sec * FPS }));
+  let t = 0; const at = (sec: number) => { const s = t; t += Math.round(sec * FPS); return s; };
+  const [hook, what, how, asof, proof, close] = SECTIONS.map((s) => ({ from: at(s.sec), dur: Math.round(s.sec * FPS) }));
   return (
     <AbsoluteFill style={{ background: C.bg }}>
       {voice ? <Audio src={staticFile(voice)} /> : null}
@@ -53,7 +53,7 @@ export const Dossier: React.FC<{ voice: string }> = ({ voice }) => {
         <Frame caption="What it is: a news desk with three features, each with receipts.">
           <div style={{ marginTop: 130 }}><Fade><div style={{ fontSize: 64, fontWeight: 600 }}>Dossier, a news desk for analysts</div></Fade>
             {["As-of answers: only reporting published on or before your date", "Outlet compare: what A reported vs what B reported", "Query receipts: the path, numbered citations, tokens and latency"].map((x, i) =>
-              <Fade key={i} d={30 + i * 40}><div style={{ fontSize: 42, margin: "34px 0", color: i === 0 ? C.acc : C.ink }}>{i + 1}. {x}</div></Fade>)}</div>
+              <Fade key={i} d={20 + i * 28}><div style={{ fontSize: 42, margin: "34px 0", color: i === 0 ? C.acc : C.ink }}>{i + 1}. {x}</div></Fade>)}</div>
         </Frame></Sequence>
       <Sequence from={how.from} durationInFrames={how.dur}>
         <Frame caption="How it works: simple publisher and date edges in HydraDB anchor every query; SelfGraph loads the text.">
@@ -64,6 +64,7 @@ export const Dossier: React.FC<{ voice: string }> = ({ voice }) => {
             <Fade d={130}><div style={{ color: C.mute }}>3. rank passages inside each outlet, separately</div></Fade>
             <Fade d={170}><div style={{ color: C.mute }}>4. answer with [n] citations you can open</div></Fade>
             <Fade d={220}><div style={{ marginTop: 20, fontFamily: sans, fontSize: 30, color: C.ink }}>HydraDB 0.5.0 + SelfGraph 0.3.0. One answer path serves the UI and the benchmark.</div></Fade></div>
+          <Sequence from={420} durationInFrames={how.dur - 420}><AbsoluteFill style={{ background: C.bg, padding: "90px 120px" }}><Shot src="shot_asof.png" /></AbsoluteFill></Sequence>
         </Frame></Sequence>
       <Sequence from={asof.from} durationInFrames={asof.dur}>
         <Frame caption="As-of: before the reporting, it abstains. On the day, it answers, from that day's articles only, with receipts.">
@@ -72,15 +73,17 @@ export const Dossier: React.FC<{ voice: string }> = ({ voice }) => {
             <Sequence from={asof.dur / 2} durationInFrames={asof.dur / 2}><Shot src="shot_asof.png" /></Sequence></div>
         </Frame></Sequence>
       <Sequence from={proof.from} durationInFrames={proof.dur}>
-        <Frame caption={`Proof: ${D?.n} questions from MultiHop-RAG, same LLM, prompt and budget. Numbers from make eval, nothing hand-edited.`}>
-          {V && D ? <div style={{ marginTop: 130 }}>
-            <div style={{ fontSize: 34, color: C.mute, marginBottom: 14 }}>Official word-set accuracy</div>
-            <Bar label="Vector RAG" v={V.official} max={100} color="#5b5b66" d={10} /><Bar label="Dossier" v={D.official} max={100} color={C.acc} d={30} />
-            <div style={{ fontSize: 34, color: C.mute, margin: "34px 0 14px" }}>Evidence recall in the context</div>
-            <Bar label="Vector RAG" v={V.recall_pct} max={100} color="#5b5b66" d={60} /><Bar label="Dossier" v={D.recall_pct} max={100} color={C.acc} d={80} />
-            <div style={{ fontSize: 34, color: C.mute, margin: "34px 0 14px" }}>Temporal questions with a post-date passage in context</div>
-            <Bar label="Vector RAG" v={V.temporal_questions_with_leak_in_context} max={45} color={C.bad} d={110} unit={` of ${V.temporal_n}`} />
-            <Bar label="Dossier" v={D.temporal_questions_with_leak_in_context} max={45} color={C.ok} d={130} unit={` of ${D.temporal_n}`} /></div> : null}
+        <Frame caption="Proof: MultiHop-RAG, 200 questions, same model, prompt and budget. Every number comes from make eval.">
+          {V && D ? <div style={{ marginTop: 100 }}>
+            <Fade><div style={{ fontSize: 34, color: C.mute, marginBottom: 30 }}>MultiHop-RAG &middot; {D.n} questions &middot; same model, prompt and context budget</div></Fade>
+            <Sequence from={396} layout="none"><div style={{ marginBottom: 26 }}><Fade><div style={{ fontSize: 34, color: C.mute, marginBottom: 6 }}>Temporal questions with a later-dated article in the context</div></Fade>
+              <Bar label="Vector RAG" v={V.temporal_questions_with_leak_in_context} max={45} color={C.bad} d={6} unit={` of ${V.temporal_n}`} />
+              <Bar label="Dossier" v={D.temporal_questions_with_leak_in_context} max={45} color={C.ok} d={30} unit={` of ${D.temporal_n}`} /></div></Sequence>
+            <Sequence from={675} layout="none"><div style={{ marginBottom: 26 }}><Fade><div style={{ fontSize: 34, color: C.mute, marginBottom: 6 }}>Evidence recall in the context</div></Fade>
+              <Bar label="Vector RAG" v={V.recall_pct} max={100} color="#5b5b66" d={6} /><Bar label="Dossier" v={D.recall_pct} max={100} color={C.acc} d={26} /></div></Sequence>
+            <Sequence from={780} layout="none"><div><Fade><div style={{ fontSize: 34, color: C.mute, marginBottom: 6 }}>Official accuracy: a tie (the confidence interval includes zero)</div></Fade>
+              <Bar label="Vector RAG" v={V.official} max={100} color="#5b5b66" d={6} /><Bar label="Dossier" v={D.official} max={100} color={C.acc} d={20} />
+              <Fade d={40}><div style={{ fontFamily: mono, fontSize: 28, color: C.mute, marginTop: 8 }}>cost: {(V.usd_per_q * 100).toFixed(3)} vs {(D.usd_per_q * 100).toFixed(3)} cents per question (tokens x an assumed price)</div></Fade></div></Sequence></div> : null}
         </Frame></Sequence>
       <Sequence from={close.from} durationInFrames={close.dur}>
         <Frame caption="Close: rerun every number yourself.">

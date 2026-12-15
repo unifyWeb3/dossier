@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../video"
 cp ../results/summary.json src/summary.json
-VOICE=""; for f in voiceover.mp3 voiceover.m4a; do [ -f "public/$f" ] && VOICE="$f" && break; done
+VOICE=""; for f in voiceover.m4a voiceover.mp3; do [ -f "public/$f" ] && VOICE="$f" && break; done
 BROWSER="${BROWSER:-$(ls -d $HOME/.cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell | tail -1)}"
 mkdir -p out
 npx remotion render src/index.ts Dossier out/dossier.mp4 --browser-executable="$BROWSER" --concurrency=2 --props="{\"voice\":\"$VOICE\"}"

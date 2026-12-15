@@ -27,6 +27,7 @@
     }
    },
    "blank": 0,
+   "retrieval_errors": 0,
    "recall_pct": 60.8,
    "null_precision_pct": 79.2,
    "false_abstain_pct": 13.1,
@@ -39,6 +40,47 @@
    "temporal_n": 45,
    "temporal_cited_leaks": 0,
    "temporal_questions_with_leak_in_context": 13
+  },
+  "graph": {
+   "n": 60,
+   "official": 56.7,
+   "strict": 58.3,
+   "by_type": {
+    "inference_query": {
+     "n": 23,
+     "official": 91.3,
+     "strict": 95.7
+    },
+    "comparison_query": {
+     "n": 14,
+     "official": 14.3,
+     "strict": 14.3
+    },
+    "temporal_query": {
+     "n": 15,
+     "official": 33.3,
+     "strict": 33.3
+    },
+    "null_query": {
+     "n": 8,
+     "official": 75.0,
+     "strict": 75.0
+    }
+   },
+   "blank": 0,
+   "retrieval_errors": 0,
+   "recall_pct": 29.2,
+   "null_precision_pct": 75.0,
+   "false_abstain_pct": 21.2,
+   "prompt_tokens_per_q": 3608,
+   "completion_tokens_per_q": 16.8,
+   "usd_per_q": 0.000732,
+   "latency_p50_s": 39.57,
+   "latency_p95_s": 76.32,
+   "retrieval_p50_s": 38.54,
+   "temporal_n": 15,
+   "temporal_cited_leaks": 0,
+   "temporal_questions_with_leak_in_context": 0
   },
   "dossier": {
    "n": 200,
@@ -67,6 +109,7 @@
     }
    },
    "blank": 0,
+   "retrieval_errors": 0,
    "recall_pct": 72.3,
    "null_precision_pct": 70.8,
    "false_abstain_pct": 8.5,
@@ -96,6 +139,38 @@
    "ci95": [
     -4.0,
     8.0
+   ]
+  },
+  "dossier-graph:official": {
+   "n": 60,
+   "diff_pts": 13.3,
+   "ci95": [
+    3.3,
+    25.0
+   ]
+  },
+  "dossier-graph:strict": {
+   "n": 60,
+   "diff_pts": 10.0,
+   "ci95": [
+    -1.7,
+    21.7
+   ]
+  },
+  "graph-vector:official": {
+   "n": 60,
+   "diff_pts": -13.3,
+   "ci95": [
+    -23.3,
+    -3.3
+   ]
+  },
+  "graph-vector:strict": {
+   "n": 60,
+   "diff_pts": -8.3,
+   "ci95": [
+    -20.0,
+    5.0
    ]
   }
  }

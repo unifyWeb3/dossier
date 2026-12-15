@@ -58,7 +58,16 @@ def main():
     for k, v in out["pairs"].items():
         L.append(f"- {k}: {v['diff_pts']:+} pts, CI [{v['ci95'][0]}, {v['ci95'][1]}], n={v['n']}")
     (R / "TABLE.md").write_text("\n".join(L) + "\n"); print("\n".join(L))
+    V, D = out["systems"].get("vector"), out["systems"].get("dossier"); pr = out["pairs"].get("dossier-vector:official")
+    head = (f"**Two results hold.** (1) **{D['temporal_questions_with_leak_in_context']} of {D['temporal_n']}** temporal questions get a later-dated article in Dossier's context, versus "
+            f"**{V['temporal_questions_with_leak_in_context']} of {V['temporal_n']}** for vector RAG (as-of filtering, by construction). "
+            f"(2) Evidence recall in the context is **{D['recall_pct']}%** versus **{V['recall_pct']}%**.\n\n"
+            f"**Accuracy is a tie.** Official word-set accuracy is {D['official']}% (Dossier) vs {V['official']}% (vector RAG), difference {pr['diff_pts']:+} points, "
+            f"95% CI [{pr['ci95'][0]}, {pr['ci95'][1]}], which includes zero. We do not claim an accuracy win. n={D['n']}, one run, our own test slice.")
     rd = ROOT / "README.md"
+    if rd.exists() and "<!-- HEADLINE:start -->" in rd.read_text():
+        t = rd.read_text(); a, rest = t.split("<!-- HEADLINE:start -->"); _, b = rest.split("<!-- HEADLINE:end -->")
+        rd.write_text(a + "<!-- HEADLINE:start -->\n" + head + "\n<!-- HEADLINE:end -->" + b)
     if rd.exists() and "<!-- TABLE:start -->" in rd.read_text():
         t = rd.read_text(); a, rest = t.split("<!-- TABLE:start -->"); _, b = rest.split("<!-- TABLE:end -->")
         rd.write_text(a + "<!-- TABLE:start -->\n" + "\n".join(L) + "\n<!-- TABLE:end -->" + b)
