@@ -75,17 +75,30 @@ def main():
     (R / "TABLE.md").write_text("\n".join(L) + "\n"); print("\n".join(L))
 
     S = out["systems"]; V, D = S["vector"], S["dossier"]; VO = S.get("vector_outlet"); P = out["pairs"]
-    head = [f"**Two results hold, and both come from the outlet/date filter, not from the graph.** (1) Temporal questions with a later-dated article in the context: **{D['temporal_questions_with_leak_in_context']} of {D['temporal_n']}** for Dossier vs **{V['temporal_questions_with_leak_in_context']} of {V['temporal_n']}** for vector RAG. "
-            f"(2) Evidence recall in the context: **{D['recall_pct']}%** vs **{V['recall_pct']}%**; every needed article present: **{D['all_evidence_pct']}%** vs **{V['all_evidence_pct']}%**."]
+    head = [f"**The claim that holds: {D['temporal_questions_with_leak_in_context']} of {D['temporal_n']}.** On the {D['temporal_n']} temporal questions, a later-dated article was in the model's context **{D['temporal_questions_with_leak_in_context']} times** with Dossier vs **{V['temporal_questions_with_leak_in_context']} times** with vector RAG. "
+            f"Evidence recall in the context: **{D['recall_pct']}%** vs **{V['recall_pct']}%**; every needed article present: **{D['all_evidence_pct']}%** vs **{V['all_evidence_pct']}%**. "
+            f"Each answer ships a receipt — the `Outlet -PUBLISHED-> Article` edges walked, articles per outlet, numbered passages, tokens and latency — that `make verify` re-reads against HydraDB."]
     if VO:
-        head.append(f"**The control matters.** Vector RAG given the *same* outlet and date filter but no graph gets {VO['temporal_questions_with_leak_in_context']} of {VO['temporal_n']} leaks, {VO['recall_pct']}% recall, {VO['all_evidence_pct']}% all-evidence, and {VO['official_robust']}% robust accuracy (Dossier {D['official_robust']}%). "
-                    f"In this build the gain is the metadata filter; HydraDB is the store that serves it, and a plain table keyed by outlet would return the same article sets.")
+        head.append(f"**What the control shows.** Vector RAG given the *same* outlet and date filter but no graph gets {VO['temporal_questions_with_leak_in_context']} of {VO['temporal_n']} leaks, {VO['recall_pct']}% recall, {VO['all_evidence_pct']}% all-evidence, and {VO['official_robust']}% robust accuracy (Dossier {D['official_robust']}%). "
+                    f"The gain over plain vector RAG is that outlet/date filter, which the dated `Outlet -PUBLISHED-> Article` edges enforce; a plain table keyed by outlet would return the same article sets, and HydraDB is the store that serves the edges and the receipt.")
     pr = P["dossier-vector:official"]; pq = P["dossier-vector:official_robust"]
     head.append(f"**Accuracy is a tie.** Dossier vs vector RAG: verbatim official {D['official']}% vs {V['official']}% ({pr['diff_pts']:+} pts, 95% CI [{pr['ci95'][0]}, {pr['ci95'][1]}]); robust parse {D['official_robust']}% vs {V['official_robust']}% ({pq['diff_pts']:+} pts, CI [{pq['ci95'][0]}, {pq['ci95'][1]}]). Both CIs include zero. n={D['n']}, one run, our own test slice.")
-    rd = ROOT / "README.md"
+    rd = ROOT / "README.md"; vf = R / "verify.json"
     if rd.exists():
         t = rd.read_text()
-        for tag, body in (("HEADLINE", "\n\n".join(head)), ("TABLE", "\n".join(L))):
+        blocks = [("HEADLINE", "\n\n".join(head)), ("TABLE", "\n".join(L))]
+        if vf.exists() and "<!-- VERIFY:start -->" in t:
+            v = json.loads(vf.read_text()); nc = v["negative_control"]; p = v["per_check_pass"]
+            checks = ", ".join(f"{k} {p[k]:,}/{v['citations']:,}" for k in p)
+            tamper = ", ".join(f"{k.replace('_', ' ')} {x['caught']}/{x['of']}" for k, x in nc.items())
+            caught = sum(x["caught"] for x in nc.values()); of = sum(x["of"] for x in nc.values())
+            txt = (f"**Receipt verifier, full run (`make verify`): {v['answers_fully_verified']}/{v['answers']} answers verified, "
+                   f"{v['citations']:,} citations passed every check.** It re-reads HydraDB for the article entity, its stored outlet and date, "
+                   f"the `PUBLISHED` edge, the as-of bound, and the cited text in the stored chunk ({checks}). "
+                   f"Negative control: {caught}/{of} deliberately tampered receipts caught ({tamper}). "
+                   f"Runtime {v['runtime_s']} s. Artifact: [`results/verify.json`](results/verify.json).")
+            blocks.append(("VERIFY", txt))
+        for tag, body in blocks:
             if f"<!-- {tag}:start -->" in t:
                 a, rest = t.split(f"<!-- {tag}:start -->"); _, b = rest.split(f"<!-- {tag}:end -->")
                 t = a + f"<!-- {tag}:start -->\n" + body + f"\n<!-- {tag}:end -->" + b

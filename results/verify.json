@@ -1,0 +1,54 @@
+{
+ "answers": 200,
+ "citations": 1002,
+ "answers_fully_verified": 200,
+ "per_check_pass": {
+  "entity": 1002,
+  "outlet": 1002,
+  "date": 1002,
+  "edge": 1002,
+  "as_of": 1002,
+  "passage": 1002
+ },
+ "passage_check_ran": true,
+ "failures": [],
+ "n_failures": 0,
+ "negative_control": {
+  "wrong_outlet": {
+   "caught": 60,
+   "of": 60
+  },
+  "shifted_date": {
+   "caught": 60,
+   "of": 60
+  },
+  "edited_passage": {
+   "caught": 60,
+   "of": 60
+  },
+  "date_after_as_of": {
+   "caught": 60,
+   "of": 60
+  }
+ },
+ "sample_receipt": {
+  "qid": 12,
+  "as_of": "2023-10-30",
+  "citation": {
+   "n": 1,
+   "outlet": "TechCrunch",
+   "date": "2023-09-28",
+   "title": "A comprehensive list of 2023 tech layoffs",
+   "url": "https://techcrunch.com/2023/09/28/tech-layoffs-2023-list/"
+  },
+  "checks": {
+   "entity": true,
+   "outlet": true,
+   "date": true,
+   "edge": true,
+   "as_of": true,
+   "passage": true
+  }
+ },
+ "runtime_s": 64.6
+}

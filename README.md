@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/brand/dossier-overview.png" alt="Dossier answering a two-outlet comparison at an as-of date: zero later-dated passages, each outlet's answer, and the receipt with the edges walked, numbered sources, tokens and latency" width="860" />
+<img src="docs/brand/dossier-overview.png" alt="Dossier answering a two-outlet comparison at an as-of date: three guided stops, stat tiles for zero later-dated passages and evidence recall, each outlet's answer, and the receipt with the edges walked, numbered sources, tokens and latency" width="860" />
 
 # Dossier
 
@@ -27,15 +27,16 @@ your cut-off, and numbered sources you can open. Built for *Prove It: the HydraD
 ## The short version
 
 <!-- HEADLINE:start -->
-**Two results hold, and both come from the outlet/date filter, not from the graph.** (1) Temporal questions with a later-dated article in the context: **0 of 45** for Dossier vs **13 of 45** for vector RAG. (2) Evidence recall in the context: **72.3%** vs **60.8%**; every needed article present: **43.2%** vs **31.8%**.
+**The claim that holds: 0 of 45.** On the 45 temporal questions, a later-dated article was in the model's context **0 times** with Dossier vs **13 times** with vector RAG. Evidence recall in the context: **72.3%** vs **60.8%**; every needed article present: **43.2%** vs **31.8%**. Each answer ships a receipt — the `Outlet -PUBLISHED-> Article` edges walked, articles per outlet, numbered passages, tokens and latency — that `make verify` re-reads against HydraDB.
 
-**The control matters.** Vector RAG given the *same* outlet and date filter but no graph gets 0 of 45 leaks, 72.3% recall, 43.2% all-evidence, and 74.0% robust accuracy (Dossier 73.5%). In this build the gain is the metadata filter; HydraDB is the store that serves it, and a plain table keyed by outlet would return the same article sets.
+**What the control shows.** Vector RAG given the *same* outlet and date filter but no graph gets 0 of 45 leaks, 72.3% recall, 43.2% all-evidence, and 74.0% robust accuracy (Dossier 73.5%). The gain over plain vector RAG is that outlet/date filter, which the dated `Outlet -PUBLISHED-> Article` edges enforce; a plain table keyed by outlet would return the same article sets, and HydraDB is the store that serves the edges and the receipt.
 
 **Accuracy is a tie.** Dossier vs vector RAG: verbatim official 57.5% vs 56.5% (+1.0 pts, 95% CI [-5.5, 7.5]); robust parse 73.5% vs 73.0% (+0.5 pts, CI [-6.0, 6.5]). Both CIs include zero. n=200, one run, our own test slice.
 <!-- HEADLINE:end -->
 
 The hosted app is a **static replay** of answers recorded by `make eval` — no backend and no
-keys. `make up` runs the live version against HydraDB.
+keys. `make up` runs the live version against HydraDB. The page opens with three guided stops:
+a leak case, the no-graph control, and a disclosed failure.
 
 ---
 
@@ -122,6 +123,10 @@ curl -s https://dossier-replay.vercel.app/replay.json \
 curl -s https://dossier-replay.vercel.app/replay.json \
   | jq -c '.questions[138] | {q: .query, answer: .runs.dossier.output, walk: .runs.dossier.path.walk,
                             cites: [.runs.dossier.citations[] | {n, outlet, date}]}'
+
+# the receipt verifier's committed run (all 200 answers, re-read from HydraDB)
+curl -s https://raw.githubusercontent.com/unifyWeb3/dossier/main/results/verify.json \
+  | jq -c '{answers, citations, answers_fully_verified, per_check_pass, n_failures}'
 ```
 
 With a clone:
@@ -139,8 +144,8 @@ API key.
 
 **https://youtu.be/VzFN4pVNHsA** — 1:41, narrated. What Dossier is, the as-of guarantee on a
 recorded question, the leak and recall numbers, the control that matches us, and cost per
-question. The file is rendered from `video/src/Dossier.tsx` by `make video`; its proof chart
-reads `results/summary.json`.
+question. The file is rendered from `video/src/Dossier.tsx` by `make video`; `make video` copies
+`results/summary.json` to `video/src/summary.json`, which the proof chart imports.
 
 ## Results
 
@@ -235,13 +240,11 @@ Latency: generation is the first uncached call's; retrieval is measured each run
 
 ### Verification status
 
-- **Reproduced from a clean checkout, in public.** [`.github/workflows/eval.yml`](.github/workflows/eval.yml) runs on every push: checkout → `make setup` → data and split → HydraDB 0.5.0 → `make eval` (replaying `cache/`) → `make check`. **Run #2, on `b7ba7a6`, finished green in 9 minutes** (537 s: 257 s to ingest 195 articles, 234 s of eval) with **no API key and no secrets**, and the check printed all 181 stable fields identical to the committed numbers. An earlier local clean-clone run took 5,248 s (87 minutes) because a second job was querying the same database throughout; that figure is contention, not the norm. The same clone found and fixed a real bug — ingest skipped every article because a progress file was committed, leaving an empty graph — which the CI run above now covers.
-- **`make verify`** re-reads HydraDB and checks every cited passage: the article entity exists, its
-  stored outlet and date match the receipt, the `PUBLISHED` edge exists, its date is not after the
-  answer's as-of, and the cited text is in the stored chunk. It has run on a **sample of 20 answers
-  (101 citations): all 101 passed every check, and all 240 deliberately tampered receipts were
-  caught.** It has not been run on all 200 answers, and it was slow on a database busy with another
-  job.
+<!-- VERIFY:start -->
+**Receipt verifier, full run (`make verify`): 200/200 answers verified, 1,002 citations passed every check.** It re-reads HydraDB for the article entity, its stored outlet and date, the `PUBLISHED` edge, the as-of bound, and the cited text in the stored chunk (entity 1,002/1,002, outlet 1,002/1,002, date 1,002/1,002, edge 1,002/1,002, as_of 1,002/1,002, passage 1,002/1,002). Negative control: 240/240 deliberately tampered receipts caught (wrong outlet 60/60, shifted date 60/60, edited passage 60/60, date after as of 60/60). Runtime 64.6 s. Artifact: [`results/verify.json`](results/verify.json).
+<!-- VERIFY:end -->
+
+- **Reproduced from a clean checkout, in public.** [`.github/workflows/eval.yml`](.github/workflows/eval.yml) runs on every push: checkout → `make setup` → data and split → HydraDB 0.5.0 → `make eval` (replaying `cache/`) → `make check`. **Runs #2, #3 and #4 are green** — run #2 took 9 minutes (537 s: 257 s to ingest 195 articles, 234 s of eval) and the latest, #4 on `e7e40d7`, took 8 minutes — with **no API key and no secrets**, each printing all 181 stable fields identical to the committed numbers. An earlier local clean-clone run took 5,248 s (87 minutes) because a second job was querying the same database throughout; that figure is contention, not the norm. The same clone found and fixed a real bug — ingest skipped every article because a progress file was committed, leaving an empty graph — which the CI runs above now cover.
 - Draft issues for the HydraDB and SelfGraph maintainers are in
   [docs/UPSTREAM_ISSUES.md](docs/UPSTREAM_ISSUES.md) (not filed).
 
@@ -249,13 +252,13 @@ Latency: generation is the first uncached call's; retrieval is measured each run
 
 | Part | Real | Simplified, and why |
 | --- | --- | --- |
-| As-of answers | Each article is stored with its publication date and each `PUBLISHED` edge carries it; the filter drops later articles before the model sees them (0 of 45 leaks) | The filter guarantees no later passage, not a correct refusal. In one demo answer the model still named an unrelated person from older articles |
-| Outlet compare | Splits at the outlets the question names, walks their edges, ranks inside each outlet's own articles, and shows both sides | The side summaries come from the same LLM. One recorded card (replay question 141) answers "yes" while a side summary opens "No, the reporting was not consistent"; that is a real inconsistency in the recorded answers, not a rendering bug |
+| As-of answers | Each article is stored with its publication date and each `PUBLISHED` edge carries it; the filter drops later articles before the model sees them (0 of 45 leaks) | The filter guarantees no later passage, not a correct refusal. In one recorded as-of answer (`?q=5&asof=1`, cut-off 2023-09-30) the model still named an unrelated person from older articles |
+| Outlet compare | Splits at the outlets the question names, walks their edges, ranks inside each outlet's own articles, and shows both sides | The side summaries come from the same LLM. One recorded card (the Steam Deck comparison, `?q=7`, question id 141) answers "yes" while a side summary opens "No, the reporting was not consistent"; that is a real inconsistency in the recorded answers, not a rendering bug |
 | Receipts | Every numbered passage, edge, token count and latency is exported per answer and checked by `make verify` | The model writes an inline `[n]` in only about 15% of answers (30 of 200 for Dossier). The receipt lists everything it was shown and flags the passages the text cites |
 | The graph | HydraDB 0.5.0 with SelfGraph 0.3.0, spaCy extraction at ingest, 195 articles, dated outlet edges | Corpus is the 195 evidence articles of the 200 questions, not all 609. Entity extraction is sparse (538 dropped relations) |
 | Accuracy | Five systems scored with the benchmark's vendored scorer and a documented robust parse | Accuracy is a tie, and our no-graph control matches Dossier. The gain is the filter |
-| Hosted app | Public, and every answer replays an exported receipt | A static replay: no backend, because Vercel cannot run HydraDB. `make up` runs the live version |
-| Receipt verifier | Re-reads the store, asserts six properties, and catches every tampered receipt in the control | Run on 20 of 200 answers so far; slow on a busy database |
+| Hosted app | Public, and every answer replays an exported receipt | A static replay: no backend, because Vercel cannot run HydraDB. `make up` runs the live version; the hosted page has a three-stop judge path |
+| Receipt verifier | Re-reads the store, asserts six properties, and catches every tampered receipt in the control | Run on all 200 answers, artifact committed in [`results/verify.json`](results/verify.json); slower when the database is busy |
 | Benchmark | The real MultiHop-RAG dataset and its official scoring rule | Our own 200-question stratified slice of it, seed 13, and a corpus limited to each question's evidence |
 
 ## Repository layout
@@ -269,7 +272,7 @@ Latency: generation is the first uncached call's; retrieval is measured each run
 | `dossier/verify.py` | re-reads HydraDB and verifies every cited passage, with a tamper control |
 | `dossier/ingest.py` | writes `Outlet -PUBLISHED-> Article` edges and article text into HydraDB |
 | `dossier/server.py` | FastAPI: `POST /api/ask`, `/api/examples`, `/api/summary`, `/api/mode` |
-| `results/` | per-question `.jsonl`, `summary.json`, `TABLE.md`; `make verify` writes `verify.json` |
+| `results/` | per-question `.jsonl`, `summary.json`, `TABLE.md`, and `verify.json` (committed output of `make verify`) |
 | `static/`, `site/` | the page served by `make up`; `site/` adds `replay.json` and deploys as-is |
 | `scripts/` | fetch data, split, eval set, `check_results.py` (the numbers gate) |
 | `cache/` | committed LLM answers and SelfGraph retrievals, so a clone replays without a key |
