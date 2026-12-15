@@ -43,6 +43,22 @@ tr.leak td{background:rgba(224,112,95,.10)}tr.cited td:first-child{box-shadow:in
 details summary{cursor:pointer;color:var(--mute);font-size:12.5px;margin:6px 0}
 .snip{color:var(--mute);font-size:12px}
 .side h4{margin:0 0 6px;font-size:13px}
+.rg{display:block;width:100%;height:auto;max-width:900px;margin:10px 0 14px}
+.rg text{font-family:var(--sans);font-size:11px;fill:var(--ink);pointer-events:none}
+.rg .dt{fill:var(--mute)}
+.rg .node{fill:var(--panel);stroke:var(--mute);stroke-width:1}
+.rg .n-pas.cited{fill:var(--acc);stroke:var(--acc)}
+.rg .n-pas.after{stroke:var(--bad)}
+.rg .t-on{fill:var(--bg)}
+.rg .e{fill:none;stroke:var(--line);stroke-width:1}
+.rg .stub{stroke-dasharray:3 3;stroke:var(--mute)}
+.rg .dim{opacity:.15}
+.rg .hl{stroke:var(--acc)!important;opacity:1!important}
+.rg text.hl{fill:var(--acc)!important}
+.rg text.t-on.hl{fill:var(--bg)!important}
+.rg .stub.hl{stroke-dasharray:none}
+.rg-note{font-size:12px;margin:8px 0 10px}
+tr.rg-row.on td{background:color-mix(in srgb, var(--acc) 12%, transparent)}
 
 .card{position:relative}.card::before,.card::after{content:"";position:absolute;width:7px;height:7px;border:1px solid var(--mute);opacity:.55;pointer-events:none}
 .card::before{top:-1px;left:-1px;border-right:0;border-bottom:0}.card::after{bottom:-1px;right:-1px;border-left:0;border-top:0}
@@ -135,8 +151,95 @@ async function show() {
   }
   $("#chips").innerHTML = (dossier.outlets || []).map(o => `<span class="badge acc">${esc(o)}</span>`).join("");
   $("#out").innerHTML = render(dossier, "Dossier") + ($("#vs").checked && vector ? render(vector, "Vector RAG (no date or outlet awareness)", true) : "") + goldNote(q);
+  wireGraphs();
 }
 const goldNote = q => q.gold ? `<p class="mute" style="font-size:12px">Benchmark gold answer: <span class="mono">${esc(q.gold)}</span> (${esc(q.type)})</p>` : "";
+
+// 11px text measurement so labels are truncated with an ellipsis instead of overflowing.
+let _mctx = null;
+const textW = s => { try { _mctx = _mctx || document.createElement("canvas").getContext("2d"); _mctx.font = '11px Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'; return _mctx.measureText(String(s)).width; } catch (e) { return String(s).length * 5.6; } };
+const fit = (s, max) => { s = String(s ?? ""); if (textW(s) <= max) return s; let t = s; while (t.length > 1 && textW(t + "\u2026") > max) t = t.slice(0, -1); return t.trimEnd() + "\u2026"; };
+
+// Receipt graph: outlet -> article -> passage, hairline strokes, no libraries.
+function receiptGraph(a, cites) {
+  if (!cites.length) return `<p class="rg-note mute">no passages: nothing before this date</p>`;
+  const walk = (a.path || {}).walk || [];
+  const lab = o => String(o ?? "unknown");
+  const order = [], seen = new Set();
+  const add = o => { const k = lab(o); if (!seen.has(k)) { seen.add(k); order.push(k); } };
+  walk.forEach(w => add(w.outlet)); cites.forEach(c => add(c.outlet));
+  const groups = order.map(o => ({outlet: o, articles: [], walked: (walk.find(w => lab(w.outlet) === o) || {}).articles_walked}));
+  const arts = [], byKey = new Map();
+  cites.forEach(c => {
+    const g = groups.find(x => x.outlet === lab(c.outlet)) || groups[0];
+    const key = lab(c.outlet) + "|" + (c.url || c.title || c.n);
+    let art = byKey.get(key);
+    if (!art) { art = {date: c.date, title: c.title, cites: []}; byKey.set(key, art); arts.push(art); g.articles.push(art); }
+    art.cites.push(c);
+  });
+  const ROW = 30, TOP = 18, BOT = 18;
+  const arr = groups.flatMap(g => g.articles);
+  const rows = Math.max(groups.length, arr.length, cites.length, 1), innerH = rows * ROW;
+  const yA = new Map(), yP = new Map(), yO = new Map(), pas = [];
+  arr.forEach((art, i) => yA.set(art, TOP + (i + 0.5) * innerH / arr.length));
+  groups.forEach(g => g.articles.forEach(art => art.cites.forEach(c => pas.push({c, art}))));
+  pas.forEach((p, i) => yP.set(p.c, TOP + (i + 0.5) * innerH / pas.length));
+  let prev = TOP - 22;
+  groups.forEach(g => {
+    let y = g.articles.length ? g.articles.reduce((s, art) => s + yA.get(art), 0) / g.articles.length : prev + 34;
+    y = Math.max(y, prev + 34); prev = y; yO.set(g, y);
+  });
+  let H = TOP + innerH + BOT;
+  groups.forEach(g => { H = Math.max(H, yO.get(g) + 12 + BOT); });
+  const ids = list => list.map(c => c.n).join(" ");
+  const XO = 4, OW = 170, XA = 240, AW = 430, XP = 760, PW = 52;
+  let s = "";
+  groups.forEach(g => {
+    const y = yO.get(g), all = g.articles.flatMap(art => art.cites);
+    s += `<rect class="node n-out" x="${XO}" y="${y - 12}" width="${OW}" height="24" rx="2"${all.length ? ` data-c="${ids(all)}"` : ""}><title>${esc(g.outlet)}${g.walked != null ? ` \u2014 ${g.walked} article(s) walked` : ""}</title></rect>
+      <text class="t" x="${XO + 10}" y="${y + 4}">${esc(fit(g.outlet, OW - 20))}</text>`;
+    if (!g.articles.length) s += `<path class="e stub" d="M${XO + OW} ${y} L${XA} ${y}"><title>no passages for ${esc(g.outlet)}</title></path>
+      <text class="t dt" x="${XA + 6}" y="${y + 4}">0 passages</text>`;
+    g.articles.forEach(art => {
+      const ay = yA.get(art), cid = ids(art.cites), adate = art.date || "no date";
+      s += `<path class="e" data-c="${cid}" d="M${XO + OW} ${y} C${XO + OW + 40} ${y}, ${XA - 40} ${ay}, ${XA} ${ay}"><title>PUBLISHED</title></path>
+        <rect class="node n-art" x="${XA}" y="${ay - 11}" width="${AW}" height="22" rx="2" data-c="${cid}"><title>${esc(art.title || "")} \u2014 ${esc(art.date || "")}</title></rect>
+        <text class="t" x="${XA + 10}" y="${ay + 4}"><tspan class="dt">${esc(adate)}</tspan><tspan dx="10">${esc(fit(art.title || "untitled", AW - 40 - textW(adate)))}</tspan></text>`;
+      art.cites.forEach(c => {
+        const py = yP.get(c);
+        s += `<path class="e" data-c="${c.n}" d="M${XA + AW} ${ay} C${XA + AW + 38} ${ay}, ${XP - 38} ${py}, ${XP} ${py}"><title>[${c.n}] ${esc(c.outlet)} ${esc(c.date)}</title></path>`;
+      });
+    });
+  });
+  pas.forEach(({c}) => {
+    const py = yP.get(c), cls = "node n-pas" + (c.cited ? " cited" : "") + (c.after_as_of ? " after" : "");
+    s += `<rect class="${cls}" x="${XP}" y="${py - 10}" width="${PW}" height="20" rx="2" data-c="${c.n}"><title>[${c.n}] ${esc(c.outlet)} ${esc(c.date)}${c.cited ? " \u2014 cited by the answer" : ""}${c.after_as_of ? " \u2014 after the as-of date" : ""}</title></rect>
+      <text class="t${c.cited ? " t-on" : ""}" x="${XP + PW / 2}" y="${py + 4}" text-anchor="middle">[${c.n}]</text>`;
+  });
+  return `<svg class="rg" viewBox="0 0 900 ${H}" preserveAspectRatio="xMinYMin meet" role="img" aria-label="Receipt graph: outlets to articles to passages">${s}</svg>`;
+}
+
+function wireGraphs() {
+  document.querySelectorAll(".rg").forEach(g => {
+    const card = g.closest(".card");
+    const paint = ids => {
+      g.querySelectorAll("[data-c]").forEach(el => {
+        const hit = !!ids && el.dataset.c.split(" ").some(n => ids.includes(n));
+        el.classList.toggle("hl", hit);
+        el.classList.toggle("dim", !!ids && !hit);
+      });
+      if (card) card.querySelectorAll("tr.rg-row").forEach(tr => tr.classList.toggle("on", !!ids && ids.includes(tr.dataset.n)));
+    };
+    const reset = () => paint(null);
+    const on = e => { const el = e.target.closest("[data-c]"); if (el) paint(el.dataset.c.split(" ")); };
+    g.addEventListener("mouseover", on); g.addEventListener("click", on); g.addEventListener("mouseleave", reset);
+    if (card) card.querySelectorAll("tr.rg-row").forEach(tr => {
+      tr.addEventListener("mouseenter", () => paint([tr.dataset.n]));
+      tr.addEventListener("click", () => paint([tr.dataset.n]));
+      tr.addEventListener("mouseleave", reset);
+    });
+  });
+}
 
 function render(a, title, isVector) {
   const cites = a.citations || [], leaks = a.leaks_in_context || 0;
@@ -154,8 +257,9 @@ function render(a, title, isVector) {
     <div class="dfacts"><span><i>As of</i><b>${esc(a.as_of || "no cut-off")}</b></span><span><i>Outlets</i><b>${esc((a.outlets || []).join(", ") || "none named")}</b></span><span><i>Passages</i><b>${cites.length}</b></span><span><i>Cited</i><b>${cites.filter(c => c.cited).length}</b></span><span><i>Tokens</i><b>${tok}</b></span><span><i>Latency</i><b>${lat.toFixed(2)}s</b></span></div>
     <details open><summary>Receipt</summary>
       <ol class="path">${walk}${other}</ol>
+      ${receiptGraph(a, cites)}
       <table><thead><tr><th>[n]</th><th>Outlet</th><th class="num">Date</th><th>Article</th></tr></thead><tbody>
-      ${cites.map(c => `<tr class="${c.cited ? "cited" : ""} ${c.after_as_of ? "leak" : ""}"><td class="mono">[${c.n}]${c.cited ? " *" : ""}</td><td>${esc(c.outlet)}</td><td class="num">${esc(c.date)}</td>
+      ${cites.map(c => `<tr class="rg-row ${c.cited ? "cited" : ""} ${c.after_as_of ? "leak" : ""}" data-n="${c.n}"><td class="mono">[${c.n}]${c.cited ? " *" : ""}</td><td>${esc(c.outlet)}</td><td class="num">${esc(c.date)}</td>
         <td><a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title)}</a><div class="snip">${esc((c.snippet || "").slice(0, 190))}</div></td></tr>`).join("")}
       </tbody></table>
       <div class="meta"><span>${tok} tokens (${a.prompt_tokens || 0} in / ${a.completion_tokens || 0} out)</span><span>retrieval ${(a.retrieval_s || 0).toFixed(2)}s</span><span>generation ${(a.generation_s || 0).toFixed(2)}s</span><span>total ${lat.toFixed(2)}s</span><span>USD ${(a.usd || 0).toFixed(5)}*</span><span>* cited by the answer</span></div>
@@ -170,7 +274,7 @@ async function renderHero() {
    <div class="tiles">
     <div class="tile"><div class="k">Later-dated article in context</div><div class="v">${D.temporal_questions_with_leak_in_context} of ${D.temporal_n}</div><div class="s">vector RAG: ${V.temporal_questions_with_leak_in_context} of ${V.temporal_n} temporal questions</div></div>
     <div class="tile"><div class="k">Evidence recall in context</div><div class="v">${D.recall_pct}%</div><div class="s">vector RAG: ${V.recall_pct}%</div></div>
-    <div class="tile"><div class="k">Official accuracy</div><div class="v">${D.official_robust}% vs ${V.official_robust}%</div><div class="s">a tie: confidence interval includes zero</div></div>
+    <div class="tile"><div class="k">Official accuracy</div><div class="v">${D.official_robust ?? D.official}% vs ${V.official_robust ?? V.official}%</div><div class="s">a tie: confidence interval includes zero</div></div>
     ${C ? `<div class="tile"><div class="k">Control, no graph</div><div class="v">${C.recall_pct}% recall</div><div class="s">vector + same outlet/date filter matches: the filter does the work</div></div>` : ""}
    </div>`;
 }

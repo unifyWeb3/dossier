@@ -3,7 +3,7 @@ FRESH ?=
 ABLATION_N ?= 60   # the SelfGraph-retrieve ablation costs 9-90 s/question here, so it runs on the first N eval questions
 FLAGS := $(if $(FRESH),--fresh,)
 
-.PHONY: video setup data split evalset hydradb-up hydradb-down ingest eval report test check serve up replay
+.PHONY: verify video setup data split evalset hydradb-up hydradb-down ingest eval report test check serve up replay
 
 setup:            ## python 3.12 venv + deps (uv)
 	uv venv --python 3.12 .venv
@@ -50,3 +50,6 @@ up: hydradb-up ingest serve
 
 video:            ## render video/out/dossier.mp4 (drop video/public/voiceover.mp3 or .m4a first for audio; otherwise captions only)
 	scripts/render_video.sh
+
+verify:           ## re-read HydraDB and verify every cited passage (entity, outlet, date, edge, as-of, passage text) + tamper control
+	$(PY) -m dossier.verify

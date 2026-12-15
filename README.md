@@ -105,6 +105,11 @@ Response fields:
 
 `text` (raw model output), `retrieval_reason`, `retrieval_error`, `cached` and `total_s` come back too. `GET /api/examples`, `GET /api/summary` and `GET /api/mode` expose the sample questions, the committed summary and a liveness flag.
 
+## Verification status (read this)
+- **Clean-clone reproduction is not yet confirmed end to end.** A fresh clone found and fixed one real bug (ingest skipped every article because a progress file was committed, giving an empty graph); the fixed commit's `make eval` from a clean clone had not finished when this was written, and an earlier slow run (about 70 minutes of wall time with another job on the same database) is the only timing we have. Do not treat `make eval` from scratch as verified until `.github/workflows/eval.yml` (or you) have run it. `make check` compares regenerated numbers with the committed ones.
+- **`make verify`** (`dossier/verify.py`) re-reads HydraDB and checks every cited passage (article entity, outlet, date, `Outlet -PUBLISHED-> Article` edge, as-of, and the stored chunk text), plus a tamper control. It has only been run on a **sample of 20 answers (101 citations): all 101 passed every check and all 240 tampered receipts were caught.** It has **not** been run on all 200 answers and it was slow on a database that was busy with another job.
+- Draft issues for the HydraDB and SelfGraph maintainers are in `docs/UPSTREAM_ISSUES.md` (not filed).
+
 ## Demo video
 `make video` renders `video/out/dossier.mp4` (Remotion, installed locally in `video/`): 82 s in six timed sections (hook, what it is, how it works, as-of, proof, close). Put a voiceover at `video/public/voiceover.mp3` (or `.m4a`) before rendering and it plays from the first frame; without it the video has on-screen captions and no audio. The proof chart reads `results/summary.json`.
 
