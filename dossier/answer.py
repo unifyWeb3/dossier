@@ -1,0 +1,146 @@
+"""The product's answer path. The FastAPI UI and `make eval` both call Dossier.ask(); nothing else answers questions.
+
+modes:
+  dossier : as-of filter + Outlet -PUBLISHED-> Article routing (per-outlet ranking, side by side) + date order + abstain
+  graph   : ablation, plain SelfGraph retrieve() without outlet/date routing (as_of still applied when given)
+  vector  : baseline, bge-small + FAISS top-k, same chunks/budget/prompt/LLM (cannot filter by date)
+"""
+import asyncio, re, time
+from selfgraph import SelfGraph
+from dossier import llm
+from dossier.common import *
+from dossier.metrics import extract_answer, is_insufficient
+from dossier.systems import *
+
+PRICE_IN, PRICE_OUT = 0.20, 0.60   # USD per 1M tokens. ASSUMPTION, not a quoted price: NVIDIA endpoint is free tier.
+
+
+def eod(as_of):
+    """'2023-10-05' -> '2023-10-05T23:59:59+00:00' (inclusive end of day)."""
+    return None if not as_of else (as_of if "T" in as_of else as_of + "T23:59:59+00:00")
+
+
+class Dossier:
+    def __init__(self):
+        load_env()
+        self.store = Store()
+        self.g = None
+
+    async def __aenter__(self):
+        self.g = await SelfGraph.from_env(level="balanced").__aenter__()
+        return self
+
+    async def __aexit__(self, *a):
+        await self.g.__aexit__(*a)
+
+    # ---- retrieval -------------------------------------------------------------------------------------------
+    async def _graph_plain(self, q, as_of):
+        r = await self.g.retrieve(q, numbered=True, budget_tokens=BUDGET, as_of=eod(as_of))
+        recs, urls = [], []
+        for rec in r.context_records:
+            if rec.kind == "passage":
+                u = self.store.key.get(rec.text[:120])
+                if u:
+                    recs.append({"n": rec.n, "url": u, "snippet": rec.text[:240]}); urls.append(u)
+        rels = [rec.text for rec in r.context_records if rec.kind == "relation"][:12]
+        return {"context": r.context, "records": recs, "reason": r.reason,
+                "path": {"kind": "SelfGraph retrieve (bfs)", "seeds": [(s.id, round(s.score, 2)) for s in r.seeds][:12], "relations": rels}}
+
+    async def _routed(self, q, as_of, outs):
+        st, walked, allowed = self.store, [], set()
+        cutoff = eod(as_of)
+        for o in outs:
+            nb = await self.g.neighbors(outlet_id(o), direction="out", types=["PUBLISHED"], depth=1, limit=1000, as_of=cutoff)
+            us = [n.entity.properties.get("url") for n in nb.neighbors]
+            us = [u for u in us if u in st.arts and (not cutoff or st.arts[u]["published_at"] <= cutoff)]
+            allowed |= set(us)
+            walked.append({"outlet": o, "edge": "PUBLISHED", "articles_walked": len(us)})
+        if not allowed:
+            return {"context": "", "records": [], "reason": "no_articles_before_date" if as_of else "no_outlet_articles",
+                    "path": {"kind": "outlet-routed", "walk": walked}}
+        qv = st.qvec(q)[0]
+        per = {}
+        for o in outs:
+            ids = [i for u in allowed if st.arts[u]["source"] == o for i in st.by_url.get(u, [])]
+            ids.sort(key=lambda i: -float(st.emb[i] @ qv)); per[o] = ids
+        picked, seen = [], set()
+        for r in range(60):
+            for o in outs:
+                if r < len(per[o]) and per[o][r] not in seen:
+                    picked.append(per[o][r]); seen.add(per[o][r])
+        keep, used = [], 0
+        for ci in picked:
+            t = count_tokens(st.chunks[ci]["text"]) + 40
+            if used + t > BUDGET: break
+            keep.append(ci); used += t
+        keep.sort(key=lambda i: (st.arts[st.chunks[i]["url"]]["published_at"], i))
+        ctx, urls = st.pack(keep)
+        recs = [{"n": k + 1, "url": u, "snippet": st.chunks[keep[k]]["text"][:240]} for k, u in enumerate(urls)]
+        return {"context": ctx, "records": recs, "reason": None,
+                "path": {"kind": "outlet-routed", "walk": walked, "per_outlet": {o: sum(1 for r in recs if st.arts[r["url"]]["source"] == o) for o in outs}}}
+
+    def _vector(self, q):
+        st = self.store
+        ids = st.vector_ids(q)
+        ctx, urls = st.pack(ids)
+        recs = [{"n": k + 1, "url": u, "snippet": st.chunks[ids[k]]["text"][:240]} for k, u in enumerate(urls)]
+        return {"context": ctx, "records": recs, "reason": None, "path": {"kind": "vector top-k (bge-small, FAISS)"}}
+
+    # ---- the one entry point -----------------------------------------------------------------------------------
+    async def ask(self, question, as_of=None, mode="dossier", fresh=False):
+        st = self.store; t0 = time.time()
+        outs = st.named_outlets(question) if mode == "dossier" else []
+        if mode == "vector": r = self._vector(question)
+        elif mode == "dossier" and outs: r = await self._routed(question, as_of, outs)
+        else: r = await self._graph_plain(question, as_of)
+        t1 = time.time()
+        cutoff = eod(as_of)
+        cites = []
+        for rec in r["records"]:
+            a = st.arts[rec["url"]]
+            cites.append({"n": rec["n"], "url": rec["url"], "outlet": a["source"], "date": a["published_at"][:10],
+                          "title": a["title"], "snippet": rec["snippet"], "after_as_of": bool(cutoff and a["published_at"] > cutoff)})
+        out = {"question": question, "mode": mode, "as_of": as_of, "outlets": outs, "citations": cites,
+               "path": r["path"], "retrieval_reason": r["reason"], "abstained": False, "text": "", "answer": "",
+               "prompt_tokens": 0, "completion_tokens": 0, "usd": 0.0, "generation_s": 0.0, "cached": None}
+        if not r["context"].strip():   # nothing the graph can support: abstain without spending an LLM call
+            out.update(abstained=True, answer="Insufficient information",
+                       text=f"Insufficient information: nothing published on or before {as_of} supports this question." if as_of
+                       else "Insufficient information: the graph holds nothing matching this question.")
+        else:
+            msg = [{"role": "user", "content": PROMPT.format(context=r["context"], question=question)}]
+            d = await asyncio.to_thread(llm.chat, msg, fresh)
+            out.update(text=d["text"], answer=extract_answer(d["text"]), prompt_tokens=d["prompt_tokens"],
+                       completion_tokens=d["completion_tokens"], generation_s=d["latency_s"], cached=d["cached"],
+                       usd=(d["prompt_tokens"] * PRICE_IN + d["completion_tokens"] * PRICE_OUT) / 1e6)
+            out["abstained"] = is_insufficient(d["text"])
+        used = {int(x) for x in re.findall(r"\[(\d+)\]", out["text"])}
+        for c in cites: c["cited"] = c["n"] in used
+        out["leaks"] = sum(1 for c in cites if c["after_as_of"] and c["cited"])
+        out["leaks_in_context"] = sum(1 for c in cites if c["after_as_of"])
+        out["retrieval_s"] = t1 - t0; out["total_s"] = time.time() - t0
+        return out
+
+
+COMPARE_PROMPT = """Using only the numbered records below, say in one or two sentences what {outlet} reported that is relevant to the question. Cite records as [n]. If they say nothing relevant, reply "Nothing relevant reported."
+
+Records:
+{context}
+
+Question: {question}"""
+
+
+async def compare(D, question, as_of=None, fresh=False):
+    """Outlet compare (UI/replay only; the scored answer is Dossier.ask). One summary per named outlet, built only from
+    that outlet's own ranked passages, then the combined receipt from ask()."""
+    full = await D.ask(question, as_of=as_of, mode="dossier", fresh=fresh)
+    sides = []
+    for o in full["outlets"]:
+        mine = [c for c in full["citations"] if c["outlet"] == o]
+        if not mine:
+            sides.append({"outlet": o, "summary": "Nothing published by this outlet on or before the date supports this.", "citations": []}); continue
+        ctx = "\n\n".join(f'[{c["n"]}] {c["date"]} | {c["title"]}\n{c["snippet"]}' for c in mine)
+        d = await asyncio.to_thread(llm.chat, [{"role": "user", "content": COMPARE_PROMPT.format(outlet=o, context=ctx, question=question)}], fresh)
+        sides.append({"outlet": o, "summary": d["text"].strip(), "citations": mine, "tokens": d["prompt_tokens"] + d["completion_tokens"]})
+    full["sides"] = sides
+    return full

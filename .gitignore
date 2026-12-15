@@ -4,3 +4,13 @@ __pycache__/
 data/raw/
 .hydradb/
 *.part
+.hydradb/
+cache/
+artifacts/*.npy
+artifacts/*.log
+artifacts/smoke/
+results_dev/
+node_modules/
+video/out/
+*.mp3
+*.m4a
