@@ -6,7 +6,7 @@
 
 [![license](https://img.shields.io/badge/license-MIT-black)](LICENSE)
 [![CI](https://github.com/unifyWeb3/dossier/actions/workflows/eval.yml/badge.svg)](https://github.com/unifyWeb3/dossier/actions/workflows/eval.yml)
-![tests](https://img.shields.io/badge/tests-9%20passing-2FA46A)
+![tests](https://img.shields.io/badge/tests-10%20passing-2FA46A)
 ![benchmark](https://img.shields.io/badge/benchmark-MultiHop--RAG-200%20questions-8a5a14)
 ![systems](https://img.shields.io/badge/scored%20systems-6-8a5a14)
 [![live](https://img.shields.io/badge/live-replay-1b1512)](https://dossier-replay.vercel.app)
@@ -142,7 +142,7 @@ make check     # regenerates results/summary.json and diffs it against the commi
 make verify    # re-reads HydraDB and checks every cited passage against the graph
 ```
 
-`make check` compares 181 stable fields (accuracy, recall, leaks, tokens, cost, pairs and CIs,
+`make check` compares 216 stable fields (accuracy, recall, leaks, tokens, cost, pairs and CIs,
 six systems) and ignores latency; `.github/workflows/eval.yml` runs the same check in CI with no
 API key.
 
@@ -260,7 +260,7 @@ Latency: generation is the first uncached call's; retrieval is measured each run
 **Receipt verifier, full run (`make verify`): 200/200 answers verified, 1,074 citations passed every check.** It re-reads HydraDB for the article entity, its stored outlet and date, the `PUBLISHED` edge, the as-of bound, and the cited text in the stored chunk (entity 1,074/1,074, outlet 1,074/1,074, date 1,074/1,074, edge 1,074/1,074, as_of 1,074/1,074, passage 1,074/1,074). Negative control: 240/240 deliberately tampered receipts caught (wrong outlet 60/60, shifted date 60/60, edited passage 60/60, date after as of 60/60). Runtime 43.8 s. Artifact: [`results/verify.json`](results/verify.json).
 <!-- VERIFY:end -->
 
-- **Reproduced from a clean checkout, in public.** [`.github/workflows/eval.yml`](.github/workflows/eval.yml) runs on every push: checkout → `make setup` → data and split → HydraDB 0.5.0 → `make eval` (replaying `cache/`) → `make check`. **Runs #2, #3 and #4 are green** — run #2 took 9 minutes (537 s: 257 s to ingest 195 articles, 234 s of eval) and the latest, #4 on `e7e40d7`, took 8 minutes — with **no API key and no secrets**, each printing all 181 stable fields identical to the committed numbers. An earlier local clean-clone run took 5,248 s (87 minutes) because a second job was querying the same database throughout; that figure is contention, not the norm. The same clone found and fixed a real bug — ingest skipped every article because a progress file was committed, leaving an empty graph — which the CI runs above now cover.
+- **Reproduced from a clean checkout, in public.** [`.github/workflows/eval.yml`](.github/workflows/eval.yml) runs on every push: checkout → `make setup` → data and split → HydraDB 0.5.0 → `make eval` (replaying `cache/`) → `make check`. **Runs #2–#5 and #8 are green** — run #2 took 9 minutes (537 s: 257 s to ingest 195 articles, 234 s of eval), and run #8 on `b2ddf67` took 7 minutes 38 seconds — with **no API key and no secrets**, each printing all 216 stable fields identical to the committed numbers. Runs #6 and #7 went red on the `graph` ablation replay: the eval store was scoped to the `--n` slice, so a cached passage from an article outside it raised `KeyError`; `b2ddf67` scopes the store to the whole split, and its run is green. An earlier local clean-clone run took 5,248 s (87 minutes) because a second job was querying the same database throughout; that figure is contention, not the norm. The same clone found and fixed a real bug — ingest skipped every article because a progress file was committed, leaving an empty graph — which the CI runs above now cover.
 - Draft issues for the HydraDB and SelfGraph maintainers are in
   [docs/UPSTREAM_ISSUES.md](docs/UPSTREAM_ISSUES.md) (not filed).
 
@@ -310,7 +310,7 @@ cp .env.example .env      # no key needed: the cached run makes no LLM calls
 make setup                # Python 3.12 venv + deps; safe to re-run
 make data split evalset   # corpus, frozen split, 200-question eval set
 make hydradb-up           # HydraDB 0.5.0 on 127.0.0.1; the token is generated, never printed
-make eval                 # ingest + four baselines + Dossier + report + replay export
+make eval                 # ingest + six systems + report + replay export
 make check                # regenerated numbers must equal the committed ones
 ```
 
@@ -330,7 +330,7 @@ It is the same `Dossier.ask()` the eval uses; answers are generated live and cac
 ### Run the tests
 
 ```bash
-make test      # 8 tests: the scoring rules, the frozen slice, deterministic ids, the cache key
+make test      # 10 tests: the scoring rules, the frozen slice, deterministic ids, the cache key, retrieval tie-breaks
 ```
 
 ### Render the video
