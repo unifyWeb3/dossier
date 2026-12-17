@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/brand/dossier-overview.png" alt="Dossier answering a two-outlet comparison at an as-of date: four guided stops, stat tiles for zero later-dated passages, 83.1 percent evidence recall and the no-graph control, the answer, and the receipt showing the two outlet edges walked plus the entity links that added two articles outside the named outlets" width="860" />
+<img src="docs/brand/dossier-overview.png" alt="Dossier answering a two-outlet comparison at an as-of date: four guided stops, stat tiles for zero later-dated passages, 83.3 percent evidence recall and the no-graph control, the answer, and the receipt showing the two outlet edges walked plus the entity links that added two articles outside the named outlets" width="860" />
 
 # Dossier
 
@@ -27,11 +27,11 @@ your cut-off, and numbered sources you can open. Built for *Prove It: the HydraD
 ## The short version
 
 <!-- HEADLINE:start -->
-**The claim that holds: 0 of 45.** On the 45 temporal questions, a later-dated article was in the model's context **0 times** with Dossier vs **13 times** with vector RAG. Evidence recall in the context: **83.1%** vs **60.8%**; every needed article present: **61.4%** vs **31.8%**. Each answer ships a receipt — the `Outlet -PUBLISHED-> Article` edges walked, articles per outlet, numbered passages, tokens and latency — that `make verify` re-reads against HydraDB.
+**The claim that holds: 0 of 45.** On the 45 temporal questions, a later-dated article was in the model's context **0 times** with Dossier vs **13 times** with vector RAG. Evidence recall in the context: **83.3%** vs **60.8%**; every needed article present: **61.4%** vs **31.8%**. Each answer ships a receipt — the `Outlet -PUBLISHED-> Article` edges walked, articles per outlet, numbered passages, tokens and latency — that `make verify` re-reads against HydraDB.
 
-**What the control shows.** The same outlet/date filter and the same one-chunk-per-article packer with **no graph** (`articles`) score 82.9% recall, 61.4% all-evidence and 75.0% robust accuracy. Dossier: 83.1% / 61.4% / 75.5%. The graph's entity links are the only difference between those two rows: **+0.2 recall points and +0.5 accuracy points** on this slice. The measurable gain over plain vector RAG is the dated outlet filter and the article packer; a plain table keyed by outlet would return the same article sets. HydraDB is what serves the edges, the as-of bound and the receipt.
+**What the control shows.** The same outlet/date filter and the same one-chunk-per-article packer with **no graph** (`articles`) score 82.9% recall, 61.4% all-evidence and 75.0% robust accuracy. Dossier: 83.3% / 61.4% / 76.0%. The graph's entity links are the only difference between those two rows: **+0.4 recall points and +1.0 accuracy points** on this slice. The measurable gain over plain vector RAG is the dated outlet filter and the article packer; a plain table keyed by outlet would return the same article sets. HydraDB is what serves the edges, the as-of bound and the receipt.
 
-**Accuracy is a tie.** Dossier vs vector RAG: verbatim official 58.5% vs 56.5% (+2.0 pts, 95% CI [-4.0, 8.0]); robust parse 75.5% vs 73.0% (+2.5 pts, CI [-4.0, 8.5]). Both CIs include zero. Against the no-graph packer it is a tie too: +0.5 pts, CI [-1.0, 2.5], n=200. n=200, one run, our own test slice.
+**Accuracy is a tie.** Dossier vs vector RAG: verbatim official 58.5% vs 56.5% (+2.0 pts, 95% CI [-4.0, 8.0]); robust parse 76.0% vs 73.0% (+3.0 pts, CI [-3.0, 9.0]). Both CIs include zero. Against the no-graph packer it is a tie too: +1.0 pts, CI [-1.0, 3.0], n=200. n=200, one run, our own test slice.
 <!-- HEADLINE:end -->
 
 The hosted app is a **static replay** of answers recorded by `make eval` — no backend and no
@@ -164,10 +164,10 @@ and temperature for every system. *Official* is the benchmark's own lenient word
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | Vector RAG (bge-small + FAISS) | 200 | 56.5 | 73.0 | 69.5 | 0 | 0 | 60.8 | 31.8 | 2987 | 0.00061 | 0.71 | 2.65 | 0 / 13 of 45 |
 | BM25 keyword search | 200 | 55.0 | 72.0 | 70.5 | 0 | 0 | 72.3 | 44.9 | 2967 | 0.00061 | 0.66 | 1.7 | 1 / 10 of 45 |
-| Vector RAG + same outlet/date filter (no graph) | 200 | 58.0 | 74.0 | 73.0 | 0 | 0 | 72.3 | 43.2 | 2965 | 0.00061 | 0.69 | 2.47 | 0 / 0 of 45 |
-| Same outlet/date filter + one-chunk-per-article packer (no graph) | 200 | 58.0 | 75.0 | 74.0 | 0 | 0 | 82.9 | 61.4 | 2880 | 0.00059 | 1.12 | 3.03 | 0 / 0 of 45 |
+| Vector RAG + same outlet/date filter (no graph) | 200 | 58.0 | 74.0 | 73.0 | 0 | 0 | 72.3 | 43.2 | 2965 | 0.00061 | 0.74 | 2.52 | 0 / 0 of 45 |
+| Same outlet/date filter + one-chunk-per-article packer (no graph) | 200 | 58.0 | 75.0 | 74.0 | 0 | 0 | 82.9 | 61.4 | 2880 | 0.00059 | 1.19 | 3.07 | 0 / 0 of 45 |
 | SelfGraph retrieve (ablation: no outlet/date edges) | 60 | 56.7 | 70.0 | 70.0 | 0 | 0 | 29.2 | 5.8 | 3608 | 0.00073 | 39.18 | 64.65 | 0 / 0 of 15 |
-| Dossier (HydraDB outlet/date edges + as-of) | 200 | 58.5 | 75.5 | 74.5 | 0 | 0 | 83.1 | 61.4 | 2884 | 0.00060 | 1.5 | 3.28 | 0 / 0 of 45 |
+| Dossier (HydraDB outlet/date edges + as-of) | 200 | 58.5 | 76.0 | 74.5 | 0 | 0 | 83.3 | 61.4 | 2890 | 0.00060 | 1.66 | 3.48 | 0 / 0 of 45 |
 
 ### Accuracy by question type
 
@@ -180,7 +180,7 @@ Robust parse % (verbatim in brackets):
 | Vector RAG + same outlet/date filter (no graph) | 92.2 (92.2) n=64 | 64.2 (29.9) n=67 | 62.2 (42.2) n=45 | 75.0 (75.0) n=24 |
 | Same outlet/date filter + one-chunk-per-article packer (no graph) | 95.3 (93.8) n=64 | 59.7 (20.9) n=67 | 64.4 (48.9) n=45 | 83.3 (83.3) n=24 |
 | SelfGraph retrieve (ablation: no outlet/date edges) | 95.7 (91.3) n=23 | 50.0 (14.3) n=14 | 46.7 (33.3) n=15 | 75.0 (75.0) n=8 |
-| Dossier (HydraDB outlet/date edges + as-of) | 95.3 (93.8) n=64 | 59.7 (20.9) n=67 | 64.4 (48.9) n=45 | 87.5 (87.5) n=24 |
+| Dossier (HydraDB outlet/date edges + as-of) | 96.9 (93.8) n=64 | 59.7 (20.9) n=67 | 64.4 (48.9) n=45 | 87.5 (87.5) n=24 |
 
 ### Null handling
 
@@ -197,11 +197,11 @@ Share of null_query answered 'Insufficient information' (higher is better) / sha
 
 95% CI of the accuracy difference in points (1,000 resamples, seed 13); verbatim and robust parse:
 
-- dossier-vector: verbatim +2.0 [-4.0, 8.0]; robust +2.5 [-4.0, 8.5]; n=200
-- dossier-vector_outlet: verbatim +0.5 [-5.0, 6.5]; robust +1.5 [-4.0, 6.5]; n=200
-- dossier-articles: verbatim +0.5 [-1.0, 2.5]; robust +0.5 [-1.0, 2.5]; n=200
-- dossier-bm25: verbatim +3.5 [-3.0, 9.5]; robust +3.5 [-3.5, 10.0]; n=200
-- dossier-graph: verbatim +15.0 [3.3, 26.7]; robust +13.3 [0.0, 25.0]; n=60
+- dossier-vector: verbatim +2.0 [-4.0, 8.0]; robust +3.0 [-3.0, 9.0]; n=200
+- dossier-vector_outlet: verbatim +0.5 [-5.0, 6.5]; robust +2.0 [-3.5, 7.0]; n=200
+- dossier-articles: verbatim +0.5 [-1.0, 2.5]; robust +1.0 [-1.0, 3.0]; n=200
+- dossier-bm25: verbatim +3.5 [-3.0, 9.5]; robust +4.0 [-3.0, 10.5]; n=200
+- dossier-graph: verbatim +15.0 [3.3, 26.7]; robust +15.0 [3.3, 26.7]; n=60
 - vector_outlet-vector: verbatim +1.5 [-4.5, 7.5]; robust +1.0 [-5.0, 6.5]; n=200
 - graph-vector: verbatim -13.3 [-23.3, -3.3]; robust -13.3 [-25.0, 0.0]; n=60
 <!-- TABLE:end -->
@@ -251,7 +251,7 @@ Latency: generation is the first uncached call's; retrieval is measured each run
 ### Verification status
 
 <!-- VERIFY:start -->
-**Receipt verifier, full run (`make verify`): 200/200 answers verified, 1,072 citations passed every check.** It re-reads HydraDB for the article entity, its stored outlet and date, the `PUBLISHED` edge, the as-of bound, and the cited text in the stored chunk (entity 1,072/1,072, outlet 1,072/1,072, date 1,072/1,072, edge 1,072/1,072, as_of 1,072/1,072, passage 1,072/1,072). Negative control: 240/240 deliberately tampered receipts caught (wrong outlet 60/60, shifted date 60/60, edited passage 60/60, date after as of 60/60). Runtime 30.5 s. Artifact: [`results/verify.json`](results/verify.json).
+**Receipt verifier, full run (`make verify`): 200/200 answers verified, 1,074 citations passed every check.** It re-reads HydraDB for the article entity, its stored outlet and date, the `PUBLISHED` edge, the as-of bound, and the cited text in the stored chunk (entity 1,074/1,074, outlet 1,074/1,074, date 1,074/1,074, edge 1,074/1,074, as_of 1,074/1,074, passage 1,074/1,074). Negative control: 240/240 deliberately tampered receipts caught (wrong outlet 60/60, shifted date 60/60, edited passage 60/60, date after as of 60/60). Runtime 43.8 s. Artifact: [`results/verify.json`](results/verify.json).
 <!-- VERIFY:end -->
 
 - **Reproduced from a clean checkout, in public.** [`.github/workflows/eval.yml`](.github/workflows/eval.yml) runs on every push: checkout → `make setup` → data and split → HydraDB 0.5.0 → `make eval` (replaying `cache/`) → `make check`. **Runs #2, #3 and #4 are green** — run #2 took 9 minutes (537 s: 257 s to ingest 195 articles, 234 s of eval) and the latest, #4 on `e7e40d7`, took 8 minutes — with **no API key and no secrets**, each printing all 181 stable fields identical to the committed numbers. An earlier local clean-clone run took 5,248 s (87 minutes) because a second job was querying the same database throughout; that figure is contention, not the norm. The same clone found and fixed a real bug — ingest skipped every article because a progress file was committed, leaving an empty graph — which the CI runs above now cover.

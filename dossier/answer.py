@@ -108,8 +108,8 @@ class Dossier:
         qv = st.qvec(q)[0]
         per = {}
         for o in outs:
-            ids = [i for u in allowed if st.arts[u]["source"] == o for i in st.by_url.get(u, [])]
-            ids.sort(key=lambda i: -float(st.emb[i] @ qv)); per[o] = ids
+            ids = [i for u in sorted(allowed) if st.arts[u]["source"] == o for i in st.by_url.get(u, [])]
+            ids.sort(key=lambda i: (-float(st.emb[i] @ qv), i)); per[o] = ids
         picked, seen = [], set()
         for r in range(60):
             for o in outs:

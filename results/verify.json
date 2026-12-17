@@ -1,14 +1,14 @@
 {
  "answers": 200,
- "citations": 1072,
+ "citations": 1074,
  "answers_fully_verified": 200,
  "per_check_pass": {
-  "entity": 1072,
-  "outlet": 1072,
-  "date": 1072,
-  "edge": 1072,
-  "as_of": 1072,
-  "passage": 1072
+  "entity": 1074,
+  "outlet": 1074,
+  "date": 1074,
+  "edge": 1074,
+  "as_of": 1074,
+  "passage": 1074
  },
  "passage_check_ran": true,
  "failures": [],
@@ -50,5 +50,5 @@
    "passage": true
   }
  },
- "runtime_s": 30.5
+ "runtime_s": 43.8
 }

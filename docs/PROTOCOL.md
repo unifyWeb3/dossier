@@ -54,5 +54,11 @@ the middle of the packed context (negative at every position and threshold).
 The test slice (`results/`) is scored after that policy was frozen, once, with the shipped code. A 6-question smoke run
 on the first six eval questions checked that the pipeline ran and timed retrieval; nothing was changed from its results.
 
+**Reproducibility fix after the first run.** Retrieval built candidate and entity sets as Python `set`s, so
+equal-scoring articles could order differently in each process (`PYTHONHASHSEED`), changing the context and the LLM
+cache key. Ties are now ordered by article URL (lowest chunk id inside an article), and the affected test rows were
+re-run once with the fixed code. The tie-break is fixed and arbitrary; it was not selected by accuracy. A replay under
+two different hash seeds now produces identical contexts for all 200 questions.
+
 ## Skipped for time
 Hybrid (BM25 + vector) baseline; the full 609-article corpus; the depth/k/strategy sweep; `check_answerable` as a per-query gate (it did not return within 4 minutes on this graph, see FRICTION.md).

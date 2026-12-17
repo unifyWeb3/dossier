@@ -159,12 +159,12 @@ class GraphIndex:
                 continue
             seen.add(k)
             found = []
-            for eid in self.name.get(k, ()):
+            for eid in sorted(self.name.get(k, ())):   # deterministic: set order varies with PYTHONHASHSEED
                 urls = self.sources[eid] & corpus_urls
                 if urls:
                     found.append((eid, math.log((n + 1) / (len(urls) + 0.5))))
             if found:
-                out.append((k, found))
+                out.append((k, sorted(found, key=lambda t: (-t[1], t[0]))))
         return out
 
     def article_scores(self, q, corpus_urls):
@@ -174,10 +174,10 @@ class GraphIndex:
         for k, found in self.matches(q, corpus_urls):
             best = {}
             for eid, idf in found:
-                for u in self.sources[eid] & corpus_urls:
+                for u in sorted(self.sources[eid] & corpus_urls):   # sorted: float sums must not depend on set order
                     best[u] = max(best.get(u, 0.0), idf)
-            for u, s in best.items():
-                per_url[u] += s
+            for u in sorted(best):
+                per_url[u] += best[u]
             names.append({"name": k, "entities": [(eid, round(idf, 2)) for eid, idf in found[:3]]})
         return per_url, names
 
@@ -186,10 +186,10 @@ def _best_chunks(store, urls, q):
     """The best-matching chunk of each article, by cosine to the question."""
     qv = store.qvec(q)[0]
     out = {}
-    for u in urls:
+    for u in sorted(urls):
         ids = store.by_url.get(u)
         if ids:
-            i = max(ids, key=lambda i: float(store.emb[i] @ qv))
+            i = max(ids, key=lambda i: (float(store.emb[i] @ qv), -i))   # lowest chunk id wins an exact tie
             out[u] = (float(store.emb[i] @ qv), i)
     return out
 
@@ -207,7 +207,7 @@ def pack_articles(store, q, candidates, priority=(), score=None):
     for u in priority:
         if u in best and u not in seen:
             seen.add(u); picked.append(best[u][1])
-    rest = sorted((u for u in best if u not in seen), key=lambda u: (-score.get(u, 0.0), -best[u][0]))
+    rest = sorted((u for u in best if u not in seen), key=lambda u: (-score.get(u, 0.0), -best[u][0], u))
     picked += [best[u][1] for u in rest]
     keep, used = [], 0
     for ci in picked:
@@ -231,10 +231,10 @@ def _candidate_order(store, q, outs, cand):
     score = {u: best[u][0] for u in best}
     priority = []
     for o in outs:
-        urls_o = [u for u in cand if store.arts[u]["source"] == o]
+        urls_o = sorted(u for u in cand if store.arts[u]["source"] == o)
         if urls_o:
-            priority.append(max(urls_o, key=lambda u: score[u]))
-    order = priority + sorted((u for u in cand if u not in priority), key=lambda u: -score[u])
+            priority.append(max(urls_o, key=lambda u: (score[u], u)))
+    order = priority + sorted((u for u in cand if u not in priority), key=lambda u: (-score[u], u))
     return order, best
 
 
@@ -257,12 +257,12 @@ def retrieve_entity(store, gi, q, as_of=None, named=None):
         cand = corpus | {store.chunks[i]["url"] for i in store.vector_ids(q, k=60, allowed=chunk_ids)}
         order, best = _candidate_order(store, q, (), cand)
         score = {u: ent_scores.get(u, 0.0) + best[u][0] for u in best}
-        r = pack_articles(store, q, set(best), priority=sorted(order, key=lambda u: -score[u]), score=score)
+        r = pack_articles(store, q, set(best), priority=sorted(order, key=lambda u: (-score[u], u)), score=score)
         r.update(routed=False, path={"kind": "entity + vector", "outlets": [], "entity_matches": matches,
                                      "entity_articles": len(ent_scores), "candidates": len(best), "extras": []})
         return r
     order, base = _candidate_order(store, q, outs, named)
-    extras = [u for u in sorted(ent_scores, key=lambda u: -ent_scores[u])
+    extras = [u for u in sorted(ent_scores, key=lambda u: (-ent_scores[u], u))
               if u not in named and ent_scores[u] >= EXTRA_MIN][:EXTRA_ARTICLES]
     best = _best_chunks(store, named | set(extras), q) if extras else base
     score = {u: best[u][0] for u in best}
@@ -307,8 +307,8 @@ def _routed(store, q, outs, urls_allowed, graph_path, as_of=None):
     per = {}
     qv = store.qvec(q)[0]
     for o in outs:
-        ids = [i for u in urls_allowed if store.arts[u]["source"] == o for i in store.by_url.get(u, [])]
-        ids.sort(key=lambda i: -float(store.emb[i] @ qv))
+        ids = [i for u in sorted(urls_allowed) if store.arts[u]["source"] == o for i in store.by_url.get(u, [])]
+        ids.sort(key=lambda i: (-float(store.emb[i] @ qv), i))
         per[o] = ids
     # round-robin across outlets so each named outlet gets budget, then order the picked chunks by date
     picked, seen = [], set()
