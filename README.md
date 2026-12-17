@@ -153,6 +153,12 @@ recorded question, the leak and recall numbers, the control that matches us, and
 question. The file is rendered from `video/src/Dossier.tsx` by `make video`; `make video` copies
 `results/summary.json` to `video/src/summary.json`, which the proof chart imports.
 
+**The recording predates the final retrieval update** (one-chunk article packer + graph entity
+index), so its proof chart still shows the earlier run: 72.3% recall and 57.5% verbatim accuracy.
+The shipped numbers are **83.3% recall, 58.5% verbatim / 76.0% robust accuracy**, with the
+no-graph `articles` control at 82.9% / 58.0% / 75.0%. The table below and the live replay carry
+the current numbers.
+
 ## Results
 
 200 questions: a stratified slice of **our own** frozen test split (MultiHop-RAG publishes no
