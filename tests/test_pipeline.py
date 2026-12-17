@@ -6,6 +6,12 @@ def test_eval_slice_is_stratified_subset_of_test():
     split = json.loads((ROOT / "data/splits/split.json").read_text())
     ids = eval_ids(); assert len(ids) == 200 and set(ids) <= set(split["test"]) and not set(ids) & set(split["dev"])
 
+
+def test_dev_split_is_disjoint_and_usable():
+    from dossier.common import dev_ids
+    ids = dev_ids(); split = json.loads((ROOT / "data/splits/split.json").read_text())
+    assert len(ids) == 100 and set(ids) == set(split["dev"]) and not set(ids) & set(eval_ids())
+
 def test_eod_inclusive():
     assert eod("2023-10-05") == "2023-10-05T23:59:59+00:00" and eod(None) is None
 

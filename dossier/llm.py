@@ -25,7 +25,7 @@ def chat(messages, fresh=False):
     if f.exists() and not fresh:
         d = json.loads(f.read_text()); d["cached"] = True; return d
     last = None
-    for attempt in range(6):
+    for attempt in range(8):
         try:
             with _lock:
                 t = time.time()
@@ -37,5 +37,8 @@ def chat(messages, fresh=False):
                  "latency_s": dt, "finish": r.choices[0].finish_reason, "cached": False}
             f.write_text(json.dumps(d)); return d
         except Exception as e:
-            last = e; time.sleep(min(2 ** attempt, 30))
+            last = e
+            # The free endpoint 429s well before our own concurrency cap; wait it out rather than losing the run.
+            rate = "RateLimit" in type(e).__name__ or "429" in str(e)
+            time.sleep(min(60, (4 if rate else 1) * 2 ** attempt))
     raise RuntimeError(f"LLM failed after retries: {type(last).__name__}")

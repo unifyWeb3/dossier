@@ -5,14 +5,14 @@ import argparse, asyncio, json, time
 from dossier.answer import *
 from dossier.metrics import *
 
-SYSTEMS = ["vector", "bm25", "vector_outlet", "graph", "dossier"]   # graph = ablation: no outlet/date routing
+SYSTEMS = ["vector", "bm25", "vector_outlet", "articles", "graph", "dossier"]   # graph = ablation: no outlet/date routing
 
 
 async def run(args):
-    q = queries(); ids = eval_ids(args.n)
+    q = queries(); ids = eval_ids(args.n) if args.split == "test" else split_ids(args.split)[:args.n]
     out_dir = ROOT / args.out; out_dir.mkdir(exist_ok=True)
     sem = asyncio.Semaphore(args.conc)
-    async with Dossier() as D:
+    async with Dossier(ids) as D:
         for sysname in args.systems:
             rows = [None] * len(ids)
             part = open(out_dir / f"{sysname}.jsonl", "w")   # rows are appended as they finish, so a partial run is usable
@@ -39,6 +39,8 @@ async def run(args):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--systems", default=",".join(SYSTEMS)); ap.add_argument("--n", type=int, default=None)
-    ap.add_argument("--fresh", action="store_true"); ap.add_argument("--out", default="results"); ap.add_argument("--conc", type=int, default=4)
+    ap.add_argument("--fresh", action="store_true"); ap.add_argument("--split", default="test", choices=["test", "dev"])
+    ap.add_argument("--out", default=None); ap.add_argument("--conc", type=int, default=2)
     a = ap.parse_args(); a.systems = a.systems.split(",")
+    if a.out is None: a.out = "results" if a.split == "test" else "results_dev"
     t = time.time(); asyncio.run(run(a)); print(f"wall {time.time()-t:.0f}s")

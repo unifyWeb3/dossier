@@ -30,6 +30,16 @@ def eval_ids(n=None):
     return ids[:n] if n else ids
 
 
+def split_ids(name="test"):
+    """Query ids of a named split from data/splits/split.json (dev 100 / test 600, seed 13)."""
+    return json.loads((ROOT / "data/splits/split.json").read_text())[name]
+
+
+def dev_ids(n=None):
+    ids = split_ids("dev")
+    return ids[:n] if n else ids
+
+
 def evidence_urls(ids):
     q = queries()
     return sorted({e["url"] for i in ids for e in q[i]["evidence_list"]})

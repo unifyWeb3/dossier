@@ -7,6 +7,7 @@ from dossier.metrics import bootstrap_diff, official_robust, strict_robust
 R = ROOT / "results"
 NAMES = {"vector": "Vector RAG (bge-small + FAISS)", "bm25": "BM25 keyword search",
          "vector_outlet": "Vector RAG + same outlet/date filter (no graph)",
+         "articles": "Same outlet/date filter + one-chunk-per-article packer (no graph)",
          "graph": "SelfGraph retrieve (ablation: no outlet/date edges)", "dossier": "Dossier (HydraDB outlet/date edges + as-of)"}
 TYPES = ["inference_query", "comparison_query", "temporal_query", "null_query"]
 
@@ -46,7 +47,7 @@ def summarize(rows):
             "temporal_questions_with_leak_in_context": sum(r["leaks_in_context"] > 0 for r in tem)}
 
 
-PAIRS = [("dossier", "vector"), ("dossier", "vector_outlet"), ("dossier", "bm25"), ("dossier", "graph"), ("vector_outlet", "vector"), ("graph", "vector")]
+PAIRS = [("dossier", "vector"), ("dossier", "vector_outlet"), ("dossier", "articles"), ("dossier", "bm25"), ("dossier", "graph"), ("vector_outlet", "vector"), ("graph", "vector")]
 
 
 def main():
@@ -74,15 +75,29 @@ def main():
         L.append(f"- {b}: verbatim {v['diff_pts']:+} [{v['ci95'][0]}, {v['ci95'][1]}]; robust {r['diff_pts']:+} [{r['ci95'][0]}, {r['ci95'][1]}]; n={v['n']}")
     (R / "TABLE.md").write_text("\n".join(L) + "\n"); print("\n".join(L))
 
-    S = out["systems"]; V, D = S["vector"], S["dossier"]; VO = S.get("vector_outlet"); P = out["pairs"]
+    S = out["systems"]; V, D = S["vector"], S["dossier"]; VO = S.get("vector_outlet"); AR = S.get("articles"); P = out["pairs"]
     head = [f"**The claim that holds: {D['temporal_questions_with_leak_in_context']} of {D['temporal_n']}.** On the {D['temporal_n']} temporal questions, a later-dated article was in the model's context **{D['temporal_questions_with_leak_in_context']} times** with Dossier vs **{V['temporal_questions_with_leak_in_context']} times** with vector RAG. "
             f"Evidence recall in the context: **{D['recall_pct']}%** vs **{V['recall_pct']}%**; every needed article present: **{D['all_evidence_pct']}%** vs **{V['all_evidence_pct']}%**. "
             f"Each answer ships a receipt — the `Outlet -PUBLISHED-> Article` edges walked, articles per outlet, numbered passages, tokens and latency — that `make verify` re-reads against HydraDB."]
-    if VO:
-        head.append(f"**What the control shows.** Vector RAG given the *same* outlet and date filter but no graph gets {VO['temporal_questions_with_leak_in_context']} of {VO['temporal_n']} leaks, {VO['recall_pct']}% recall, {VO['all_evidence_pct']}% all-evidence, and {VO['official_robust']}% robust accuracy (Dossier {D['official_robust']}%). "
-                    f"The gain over plain vector RAG is that outlet/date filter, which the dated `Outlet -PUBLISHED-> Article` edges enforce; a plain table keyed by outlet would return the same article sets, and HydraDB is the store that serves the edges and the receipt.")
+    if AR and D.get("recall_pct") is not None and AR.get("recall_pct") is not None:
+        dr = round(D["recall_pct"] - AR["recall_pct"], 1); da = round(D["official_robust"] - AR["official_robust"], 1)
+        ctrl = (f"**What the control shows.** The same outlet/date filter and the same one-chunk-per-article packer with **no graph** (`articles`) score "
+                f"{AR['recall_pct']}% recall, {AR['all_evidence_pct']}% all-evidence and {AR['official_robust']}% robust accuracy. "
+                f"Dossier: {D['recall_pct']}% / {D['all_evidence_pct']}% / {D['official_robust']}%. The graph's entity links are the only difference between those two rows: "
+                f"**{dr:+} recall points and {da:+} accuracy points** on this slice.")
+    elif VO:
+        ctrl = (f"**What the control shows.** Vector RAG with the *same* outlet and date filter and no graph gets {VO['recall_pct']}% recall and "
+                f"{VO['all_evidence_pct']}% all-evidence (Dossier {D['recall_pct']}% / {D['all_evidence_pct']}%).")
+    else:
+        ctrl = None
+    if ctrl:
+        head.append(ctrl + " The measurable gain over plain vector RAG is the dated outlet filter and the article packer; a plain table keyed by outlet "
+                          "would return the same article sets. HydraDB is what serves the edges, the as-of bound and the receipt.")
     pr = P["dossier-vector:official"]; pq = P["dossier-vector:official_robust"]
-    head.append(f"**Accuracy is a tie.** Dossier vs vector RAG: verbatim official {D['official']}% vs {V['official']}% ({pr['diff_pts']:+} pts, 95% CI [{pr['ci95'][0]}, {pr['ci95'][1]}]); robust parse {D['official_robust']}% vs {V['official_robust']}% ({pq['diff_pts']:+} pts, CI [{pq['ci95'][0]}, {pq['ci95'][1]}]). Both CIs include zero. n={D['n']}, one run, our own test slice.")
+    head.append(f"**Accuracy is a tie.** Dossier vs vector RAG: verbatim official {D['official']}% vs {V['official']}% ({pr['diff_pts']:+} pts, 95% CI [{pr['ci95'][0]}, {pr['ci95'][1]}]); robust parse {D['official_robust']}% vs {V['official_robust']}% ({pq['diff_pts']:+} pts, CI [{pq['ci95'][0]}, {pq['ci95'][1]}]). Both CIs include zero."
+                + (f" Against the no-graph packer it is a tie too: {P['dossier-articles:official_robust']['diff_pts']:+} pts, CI [{P['dossier-articles:official_robust']['ci95'][0]}, {P['dossier-articles:official_robust']['ci95'][1]}], n={P['dossier-articles:official_robust']['n']}."
+                   if "dossier-articles:official_robust" in P else "")
+                + f" n={D['n']}, one run, our own test slice.")
     rd = ROOT / "README.md"; vf = R / "verify.json"
     if rd.exists():
         t = rd.read_text()

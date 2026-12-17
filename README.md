@@ -1,14 +1,14 @@
 <div align="center">
 
-<img src="docs/brand/dossier-overview.png" alt="Dossier answering a two-outlet comparison at an as-of date: three guided stops, stat tiles for zero later-dated passages and evidence recall, each outlet's answer, and the receipt with the edges walked, numbered sources, tokens and latency" width="860" />
+<img src="docs/brand/dossier-overview.png" alt="Dossier answering a two-outlet comparison at an as-of date: four guided stops, stat tiles for zero later-dated passages, 83.1 percent evidence recall and the no-graph control, the answer, and the receipt showing the two outlet edges walked plus the entity links that added two articles outside the named outlets" width="860" />
 
 # Dossier
 
 [![license](https://img.shields.io/badge/license-MIT-black)](LICENSE)
 [![CI](https://github.com/unifyWeb3/dossier/actions/workflows/eval.yml/badge.svg)](https://github.com/unifyWeb3/dossier/actions/workflows/eval.yml)
-![tests](https://img.shields.io/badge/tests-8%20passing-2FA46A)
+![tests](https://img.shields.io/badge/tests-9%20passing-2FA46A)
 ![benchmark](https://img.shields.io/badge/benchmark-MultiHop--RAG-200%20questions-8a5a14)
-![systems](https://img.shields.io/badge/scored%20systems-5-8a5a14)
+![systems](https://img.shields.io/badge/scored%20systems-6-8a5a14)
 [![live](https://img.shields.io/badge/live-replay-1b1512)](https://dossier-replay.vercel.app)
 
 ### Ask what each outlet reported. **Only what was known by your date.**
@@ -27,16 +27,16 @@ your cut-off, and numbered sources you can open. Built for *Prove It: the HydraD
 ## The short version
 
 <!-- HEADLINE:start -->
-**The claim that holds: 0 of 45.** On the 45 temporal questions, a later-dated article was in the model's context **0 times** with Dossier vs **13 times** with vector RAG. Evidence recall in the context: **72.3%** vs **60.8%**; every needed article present: **43.2%** vs **31.8%**. Each answer ships a receipt — the `Outlet -PUBLISHED-> Article` edges walked, articles per outlet, numbered passages, tokens and latency — that `make verify` re-reads against HydraDB.
+**The claim that holds: 0 of 45.** On the 45 temporal questions, a later-dated article was in the model's context **0 times** with Dossier vs **13 times** with vector RAG. Evidence recall in the context: **83.1%** vs **60.8%**; every needed article present: **61.4%** vs **31.8%**. Each answer ships a receipt — the `Outlet -PUBLISHED-> Article` edges walked, articles per outlet, numbered passages, tokens and latency — that `make verify` re-reads against HydraDB.
 
-**What the control shows.** Vector RAG given the *same* outlet and date filter but no graph gets 0 of 45 leaks, 72.3% recall, 43.2% all-evidence, and 74.0% robust accuracy (Dossier 73.5%). The gain over plain vector RAG is that outlet/date filter, which the dated `Outlet -PUBLISHED-> Article` edges enforce; a plain table keyed by outlet would return the same article sets, and HydraDB is the store that serves the edges and the receipt.
+**What the control shows.** The same outlet/date filter and the same one-chunk-per-article packer with **no graph** (`articles`) score 82.9% recall, 61.4% all-evidence and 75.0% robust accuracy. Dossier: 83.1% / 61.4% / 75.5%. The graph's entity links are the only difference between those two rows: **+0.2 recall points and +0.5 accuracy points** on this slice. The measurable gain over plain vector RAG is the dated outlet filter and the article packer; a plain table keyed by outlet would return the same article sets. HydraDB is what serves the edges, the as-of bound and the receipt.
 
-**Accuracy is a tie.** Dossier vs vector RAG: verbatim official 57.5% vs 56.5% (+1.0 pts, 95% CI [-5.5, 7.5]); robust parse 73.5% vs 73.0% (+0.5 pts, CI [-6.0, 6.5]). Both CIs include zero. n=200, one run, our own test slice.
+**Accuracy is a tie.** Dossier vs vector RAG: verbatim official 58.5% vs 56.5% (+2.0 pts, 95% CI [-4.0, 8.0]); robust parse 75.5% vs 73.0% (+2.5 pts, CI [-4.0, 8.5]). Both CIs include zero. Against the no-graph packer it is a tie too: +0.5 pts, CI [-1.0, 2.5], n=200. n=200, one run, our own test slice.
 <!-- HEADLINE:end -->
 
 The hosted app is a **static replay** of answers recorded by `make eval` — no backend and no
-keys. `make up` runs the live version against HydraDB. The page opens with three guided stops:
-a leak case, the no-graph control, and a disclosed failure.
+keys. `make up` runs the live version against HydraDB. The page opens with four guided stops:
+a leak case, the no-graph control, the entity view, and a disclosed failure.
 
 ---
 
@@ -63,7 +63,13 @@ the date you asked about. Dossier turns that into a dated, checkable lookup:
   spending an LLM call when nothing survives the filter.
 - **Outlet compare.** For "what did A report vs B", it splits the question at each named outlet,
   walks `Outlet -PUBLISHED-> Article` edges (each carrying the publication date) in HydraDB,
-  ranks passages inside each outlet's own articles separately, and shows the outlets side by side.
+  takes the best-matching chunk of each candidate article (one chunk per article, so a second
+  evidence article is never crowded out by a second chunk of the first), and shows the outlets
+  side by side.
+- **Entity view.** The same graph read from the other side: pick a company, person or place and
+  read every article the graph attaches to it, whichever outlet published it, in date order —
+  including the questions in the collection that name it. The desk starts from a question and an
+  outlet; this starts from a thing. ([`site/entities.json`](site/entities.json), `make entities`.)
 - **Query receipts.** Every answer exports what was walked: outlets and articles per outlet,
   the numbered passages the model saw with title, outlet, date and link, which of them the text
   cites, prompt and completion tokens, and retrieval and generation latency.
@@ -115,7 +121,7 @@ graph traversal. The Results section says so with our own no-graph control next 
 No clone, no key. The page's own export is the same file `make eval` writes:
 
 ```bash
-# the five scored systems
+# the six scored systems
 curl -s https://dossier-replay.vercel.app/replay.json \
   | jq -c '.summary.systems.dossier | {n, official, official_robust, recall_pct, temporal_questions_with_leak_in_context, temporal_n}'
 
@@ -137,7 +143,7 @@ make verify    # re-reads HydraDB and checks every cited passage against the gra
 ```
 
 `make check` compares 181 stable fields (accuracy, recall, leaks, tokens, cost, pairs and CIs,
-five systems) and ignores latency; `.github/workflows/eval.yml` runs the same check in CI with no
+six systems) and ignores latency; `.github/workflows/eval.yml` runs the same check in CI with no
 API key.
 
 ## Demo video
@@ -156,11 +162,12 @@ and temperature for every system. *Official* is the benchmark's own lenient word
 <!-- TABLE:start -->
 | System | n | Official (verbatim) % | Official (robust parse) % | Strict (robust) % | Blank | Retr. errors | Evidence recall % | ALL evidence in context % | Prompt tok/q | USD/q* | p50 s | p95 s | Temporal: cited leaks / qs with later-dated passage in context |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Vector RAG (bge-small + FAISS) | 200 | 56.5 | 73.0 | 69.5 | 0 | 0 | 60.8 | 31.8 | 2987 | 0.00061 | 0.73 | 2.59 | 0 / 13 of 45 |
-| BM25 keyword search | 200 | 55.0 | 72.0 | 70.5 | 0 | 0 | 72.3 | 44.9 | 2967 | 0.00061 | 0.68 | 1.72 | 1 / 10 of 45 |
-| Vector RAG + same outlet/date filter (no graph) | 200 | 58.0 | 74.0 | 73.0 | 0 | 0 | 72.3 | 43.2 | 2965 | 0.00061 | 0.73 | 2.58 | 0 / 0 of 45 |
+| Vector RAG (bge-small + FAISS) | 200 | 56.5 | 73.0 | 69.5 | 0 | 0 | 60.8 | 31.8 | 2987 | 0.00061 | 0.71 | 2.65 | 0 / 13 of 45 |
+| BM25 keyword search | 200 | 55.0 | 72.0 | 70.5 | 0 | 0 | 72.3 | 44.9 | 2967 | 0.00061 | 0.66 | 1.7 | 1 / 10 of 45 |
+| Vector RAG + same outlet/date filter (no graph) | 200 | 58.0 | 74.0 | 73.0 | 0 | 0 | 72.3 | 43.2 | 2965 | 0.00061 | 0.69 | 2.47 | 0 / 0 of 45 |
+| Same outlet/date filter + one-chunk-per-article packer (no graph) | 200 | 58.0 | 75.0 | 74.0 | 0 | 0 | 82.9 | 61.4 | 2880 | 0.00059 | 1.12 | 3.03 | 0 / 0 of 45 |
 | SelfGraph retrieve (ablation: no outlet/date edges) | 60 | 56.7 | 70.0 | 70.0 | 0 | 0 | 29.2 | 5.8 | 3608 | 0.00073 | 39.18 | 64.65 | 0 / 0 of 15 |
-| Dossier (HydraDB outlet/date edges + as-of) | 200 | 57.5 | 73.5 | 72.5 | 0 | 0 | 72.3 | 43.2 | 2996 | 0.00062 | 1.17 | 31.71 | 0 / 0 of 45 |
+| Dossier (HydraDB outlet/date edges + as-of) | 200 | 58.5 | 75.5 | 74.5 | 0 | 0 | 83.1 | 61.4 | 2884 | 0.00060 | 1.5 | 3.28 | 0 / 0 of 45 |
 
 ### Accuracy by question type
 
@@ -171,8 +178,9 @@ Robust parse % (verbatim in brackets):
 | Vector RAG (bge-small + FAISS) | 98.4 (93.8) n=64 | 56.7 (26.9) n=67 | 57.8 (35.6) n=45 | 79.2 (79.2) n=24 |
 | BM25 keyword search | 93.8 (92.2) n=64 | 55.2 (28.4) n=67 | 64.4 (31.1) n=45 | 75.0 (75.0) n=24 |
 | Vector RAG + same outlet/date filter (no graph) | 92.2 (92.2) n=64 | 64.2 (29.9) n=67 | 62.2 (42.2) n=45 | 75.0 (75.0) n=24 |
+| Same outlet/date filter + one-chunk-per-article packer (no graph) | 95.3 (93.8) n=64 | 59.7 (20.9) n=67 | 64.4 (48.9) n=45 | 83.3 (83.3) n=24 |
 | SelfGraph retrieve (ablation: no outlet/date edges) | 95.7 (91.3) n=23 | 50.0 (14.3) n=14 | 46.7 (33.3) n=15 | 75.0 (75.0) n=8 |
-| Dossier (HydraDB outlet/date edges + as-of) | 92.2 (92.2) n=64 | 64.2 (29.9) n=67 | 62.2 (42.2) n=45 | 70.8 (70.8) n=24 |
+| Dossier (HydraDB outlet/date edges + as-of) | 95.3 (93.8) n=64 | 59.7 (20.9) n=67 | 64.4 (48.9) n=45 | 87.5 (87.5) n=24 |
 
 ### Null handling
 
@@ -181,17 +189,19 @@ Share of null_query answered 'Insufficient information' (higher is better) / sha
 - Vector RAG (bge-small + FAISS): 79.2 / 13.1
 - BM25 keyword search: 75.0 / 8.5
 - Vector RAG + same outlet/date filter (no graph): 75.0 / 8.5
+- Same outlet/date filter + one-chunk-per-article packer (no graph): 83.3 / 4.5
 - SelfGraph retrieve (ablation: no outlet/date edges): 75.0 / 21.2
-- Dossier (HydraDB outlet/date edges + as-of): 70.8 / 8.5
+- Dossier (HydraDB outlet/date edges + as-of): 87.5 / 4.5
 
 ### Paired bootstrap
 
 95% CI of the accuracy difference in points (1,000 resamples, seed 13); verbatim and robust parse:
 
-- dossier-vector: verbatim +1.0 [-5.5, 7.5]; robust +0.5 [-6.0, 6.5]; n=200
-- dossier-vector_outlet: verbatim -0.5 [-2.5, 1.5]; robust -0.5 [-2.5, 1.5]; n=200
-- dossier-bm25: verbatim +2.5 [-4.5, 9.0]; robust +1.5 [-5.5, 8.0]; n=200
-- dossier-graph: verbatim +13.3 [3.3, 25.0]; robust +16.7 [3.3, 30.0]; n=60
+- dossier-vector: verbatim +2.0 [-4.0, 8.0]; robust +2.5 [-4.0, 8.5]; n=200
+- dossier-vector_outlet: verbatim +0.5 [-5.0, 6.5]; robust +1.5 [-4.0, 6.5]; n=200
+- dossier-articles: verbatim +0.5 [-1.0, 2.5]; robust +0.5 [-1.0, 2.5]; n=200
+- dossier-bm25: verbatim +3.5 [-3.0, 9.5]; robust +3.5 [-3.5, 10.0]; n=200
+- dossier-graph: verbatim +15.0 [3.3, 26.7]; robust +13.3 [0.0, 25.0]; n=60
 - vector_outlet-vector: verbatim +1.5 [-4.5, 7.5]; robust +1.0 [-5.0, 6.5]; n=200
 - graph-vector: verbatim -13.3 [-23.3, -3.3]; robust -13.3 [-25.0, 0.0]; n=60
 <!-- TABLE:end -->
@@ -241,7 +251,7 @@ Latency: generation is the first uncached call's; retrieval is measured each run
 ### Verification status
 
 <!-- VERIFY:start -->
-**Receipt verifier, full run (`make verify`): 200/200 answers verified, 1,002 citations passed every check.** It re-reads HydraDB for the article entity, its stored outlet and date, the `PUBLISHED` edge, the as-of bound, and the cited text in the stored chunk (entity 1,002/1,002, outlet 1,002/1,002, date 1,002/1,002, edge 1,002/1,002, as_of 1,002/1,002, passage 1,002/1,002). Negative control: 240/240 deliberately tampered receipts caught (wrong outlet 60/60, shifted date 60/60, edited passage 60/60, date after as of 60/60). Runtime 64.6 s. Artifact: [`results/verify.json`](results/verify.json).
+**Receipt verifier, full run (`make verify`): 200/200 answers verified, 1,072 citations passed every check.** It re-reads HydraDB for the article entity, its stored outlet and date, the `PUBLISHED` edge, the as-of bound, and the cited text in the stored chunk (entity 1,072/1,072, outlet 1,072/1,072, date 1,072/1,072, edge 1,072/1,072, as_of 1,072/1,072, passage 1,072/1,072). Negative control: 240/240 deliberately tampered receipts caught (wrong outlet 60/60, shifted date 60/60, edited passage 60/60, date after as of 60/60). Runtime 30.5 s. Artifact: [`results/verify.json`](results/verify.json).
 <!-- VERIFY:end -->
 
 - **Reproduced from a clean checkout, in public.** [`.github/workflows/eval.yml`](.github/workflows/eval.yml) runs on every push: checkout → `make setup` → data and split → HydraDB 0.5.0 → `make eval` (replaying `cache/`) → `make check`. **Runs #2, #3 and #4 are green** — run #2 took 9 minutes (537 s: 257 s to ingest 195 articles, 234 s of eval) and the latest, #4 on `e7e40d7`, took 8 minutes — with **no API key and no secrets**, each printing all 181 stable fields identical to the committed numbers. An earlier local clean-clone run took 5,248 s (87 minutes) because a second job was querying the same database throughout; that figure is contention, not the norm. The same clone found and fixed a real bug — ingest skipped every article because a progress file was committed, leaving an empty graph — which the CI runs above now cover.
@@ -253,11 +263,11 @@ Latency: generation is the first uncached call's; retrieval is measured each run
 | Part | Real | Simplified, and why |
 | --- | --- | --- |
 | As-of answers | Each article is stored with its publication date and each `PUBLISHED` edge carries it; the filter drops later articles before the model sees them (0 of 45 leaks) | The filter guarantees no later passage, not a correct refusal. In one recorded as-of answer (`?q=5&asof=1`, cut-off 2023-09-30) the model still named an unrelated person from older articles |
-| Outlet compare | Splits at the outlets the question names, walks their edges, ranks inside each outlet's own articles, and shows both sides | The side summaries come from the same LLM. One recorded card (the Steam Deck comparison, `?q=7`, question id 141) answers "yes" while a side summary opens "No, the reporting was not consistent"; that is a real inconsistency in the recorded answers, not a rendering bug |
+| Outlet compare | Splits at the outlets the question names, walks their edges, takes one best-matching chunk per candidate article, and shows both sides | The side summaries come from the same LLM. One recorded card (the Steam Deck comparison, `?q=7`, question id 141) answers "yes" while a side summary opens "No, the reporting was not consistent"; that is a real inconsistency in the recorded answers, not a rendering bug |
 | Receipts | Every numbered passage, edge, token count and latency is exported per answer and checked by `make verify` | The model writes an inline `[n]` in only about 15% of answers (30 of 200 for Dossier). The receipt lists everything it was shown and flags the passages the text cites |
 | The graph | HydraDB 0.5.0 with SelfGraph 0.3.0, spaCy extraction at ingest, 195 articles, dated outlet edges | Corpus is the 195 evidence articles of the 200 questions, not all 609. Entity extraction is sparse (538 dropped relations) |
-| Accuracy | Five systems scored with the benchmark's vendored scorer and a documented robust parse | Accuracy is a tie, and our no-graph control matches Dossier. The gain is the filter |
-| Hosted app | Public, and every answer replays an exported receipt | A static replay: no backend, because Vercel cannot run HydraDB. `make up` runs the live version; the hosted page has a three-stop judge path |
+| Accuracy | Six systems scored with the benchmark's vendored scorer and a documented robust parse | Accuracy is a tie, and our no-graph control matches Dossier. The gain is the filter and the article packing |
+| Hosted app | Public, and every answer replays an exported receipt | A static replay: no backend, because Vercel cannot run HydraDB. `make up` runs the live version; the hosted page has a four-stop judge path |
 | Receipt verifier | Re-reads the store, asserts six properties, and catches every tampered receipt in the control | Run on all 200 answers, artifact committed in [`results/verify.json`](results/verify.json); slower when the database is busy |
 | Benchmark | The real MultiHop-RAG dataset and its official scoring rule | Our own 200-question stratified slice of it, seed 13, and a corpus limited to each question's evidence |
 

@@ -1,7 +1,9 @@
 """The product's answer path. The FastAPI UI and `make eval` both call Dossier.ask(); nothing else answers questions.
 
 modes:
-  dossier : as-of filter + Outlet -PUBLISHED-> Article routing (per-outlet ranking, side by side) + date order + abstain
+  dossier : as-of filter + Outlet -PUBLISHED-> Article routing + entity-linked articles the filter misses, one
+            chunk per article + date order + abstain
+  articles: control, the same outlet/date routing and packer with no entity links
   graph   : ablation, plain SelfGraph retrieve() without outlet/date routing (as_of still applied when given)
   vector  : baseline, bge-small + FAISS top-k, same chunks/budget/prompt/LLM (cannot filter by date)
 """
@@ -21,11 +23,12 @@ def eod(as_of):
 
 
 class Dossier:
-    def __init__(self):
+    def __init__(self, ids=None):
         load_env()
-        self.store = Store()
+        self.store = Store(ids)
         self.bm25 = BM25([c["text"] for c in self.store.chunks])
         self.g = None
+        self.gi = GraphIndex(outlet_names=set(self.store.outlets) | set(self.store.outlets.values())) if GRAPH_INDEX.exists() else None
 
     async def __aenter__(self):
         self.g = await SelfGraph.from_env(level="balanced").__aenter__()
@@ -59,6 +62,33 @@ class Dossier:
         """Same outlet + date filter as the graph walk, from local metadata (control: no graph)."""
         cutoff = eod(as_of)
         return {u for u, a in self.store.arts.items() if a["source"] in outs and (not cutoff or a["published_at"] <= cutoff)}
+
+    async def _entity(self, q, as_of, outs):
+        """The product's retrieval: walk Outlet -PUBLISHED-> Article, then add entity-linked articles.
+
+        The walk gives the dated receipt trail; the entity links are what the outlet/date filter cannot
+        reproduce, because they cross outlets and need no word overlap with the question."""
+        if self.gi is None:
+            raise RuntimeError("artifacts/graph_index.json is missing; run `make graph-index`")
+        st, cutoff, walked, named = self.store, eod(as_of), [], set()
+        for o in outs:
+            nb = await self.g.neighbors(outlet_id(o), direction="out", types=["PUBLISHED"], depth=1, limit=1000, as_of=cutoff)
+            us = [n.entity.properties.get("url") for n in nb.neighbors]
+            us = [u for u in us if u in st.arts and (not cutoff or st.arts[u]["published_at"] <= cutoff)]
+            named |= set(us)
+            walked.append({"outlet": o, "edge": "PUBLISHED", "articles_walked": len(us)})
+        r = retrieve_entity(st, self.gi, q, as_of=as_of, named=named if outs else None)
+        r["path"]["walk"] = walked
+        r["records"] = [{"n": k + 1, "url": u, "snippet": st.chunks[r["kept"][k]]["text"][:240]}
+                        for k, u in enumerate(r["urls"])]
+        return r
+
+    async def _articles(self, q, as_of, outs):
+        """Control: outlet/date routing and the article packer, no entity links (the graph is not consulted)."""
+        r = retrieve_articles(self.store, q, as_of=as_of)
+        r["records"] = [{"n": k + 1, "url": u, "snippet": self.store.chunks[ci]["text"][:240]}
+                        for k, (u, ci) in enumerate(zip(r["urls"], r["kept"]))]
+        return r
 
     async def _routed(self, q, as_of, outs, local=False):
         st, walked, allowed = self.store, [], set()
@@ -111,13 +141,14 @@ class Dossier:
     # ---- the one entry point -----------------------------------------------------------------------------------
     async def ask(self, question, as_of=None, mode="dossier", fresh=False):
         st = self.store; t0 = time.time()
-        outs = st.named_outlets(question) if mode in ("dossier", "vector_outlet") else []
+        outs = st.named_outlets(question) if mode in ("dossier", "articles", "vector_outlet") else []
         err = None
         try:
             if mode == "vector": r = self._vector(question)
             elif mode == "bm25": r = self._bm25(question)
             elif mode == "vector_outlet": r = await self._routed(question, as_of, outs, local=True) if outs else self._vector(question)
-            elif mode == "dossier" and outs: r = await self._routed(question, as_of, outs)
+            elif mode == "articles": r = await self._articles(question, as_of, outs)
+            elif mode == "dossier": r = await self._entity(question, as_of, outs)
             else: r = await self._graph_plain(question, as_of, fresh)
         except Exception as e:   # e.g. HydraDB's 30 s query limit on unanchored SelfGraph retrieve (FRICTION.md #9)
             err = f"{type(e).__name__}: {str(e)[:120]}"
@@ -130,7 +161,7 @@ class Dossier:
             cites.append({"n": rec["n"], "url": rec["url"], "outlet": a["source"], "date": a["published_at"][:10],
                           "title": a["title"], "snippet": rec["snippet"], "after_as_of": bool(cutoff and a["published_at"] > cutoff)})
         out = {"question": question, "mode": mode, "as_of": as_of, "outlets": outs, "citations": cites,
-               "path": r["path"], "retrieval_reason": r["reason"], "retrieval_error": err, "abstained": False, "text": "", "answer": "",
+               "path": r["path"], "retrieval_reason": r.get("reason"), "retrieval_error": err, "abstained": False, "text": "", "answer": "",
                "prompt_tokens": 0, "completion_tokens": 0, "usd": 0.0, "generation_s": 0.0, "cached": None}
         if not r["context"].strip():   # nothing the graph can support: abstain without spending an LLM call
             out.update(abstained=True, answer="Insufficient information",

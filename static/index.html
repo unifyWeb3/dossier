@@ -24,6 +24,9 @@ aside{border-right:1px solid var(--line);padding:16px;overflow:auto;max-height:8
 aside h6,.h6{margin:0 0 8px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);font-weight:500}
 .q{display:block;width:100%;text-align:left;background:none;border:1px solid transparent;border-radius:4px;padding:8px;color:var(--ink);font:inherit;font-size:12.5px;cursor:pointer;margin-bottom:2px}
 .q:hover{background:var(--panel)}.q[aria-current=true]{border-color:var(--line);background:var(--panel)}
+#entq{width:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:7px 9px;font:inherit;font-size:12.5px;margin-bottom:8px}
+.linkq{background:none;border:0;border-bottom:1px dotted var(--line);color:var(--ink);font:inherit;font-size:12px;padding:0 2px 1px;margin:0 4px 4px 0;cursor:pointer;text-align:left}
+.linkq:hover{color:var(--acc);border-color:var(--acc)}
 .q small{display:block;color:var(--mute);font-size:11px;margin-bottom:2px}
 section.view{padding:20px 28px;max-width:1100px}#proof section.view{max-width:none}
 .card{border:1px solid var(--line);border-radius:4px;background:var(--panel);padding:14px 16px;margin-bottom:14px}
@@ -89,7 +92,7 @@ header .wordmark{font-family:var(--disp)}
 <header>
   <div class="wordmark"><i></i>Dossier</div>
   <span class="mute">A news desk for analysts: what each outlet reported, and what was known on a given day.</span>
-  <nav role="tablist"><button role="tab" id="t-ask" aria-selected="true">Desk</button><button role="tab" id="t-proof" aria-selected="false">Proof</button></nav>
+  <nav role="tablist"><button role="tab" id="t-ask" aria-selected="true">Desk</button><button role="tab" id="t-ent" aria-selected="false">Entities</button><button role="tab" id="t-proof" aria-selected="false">Proof</button></nav>
   <button class="theme" id="theme" aria-label="Switch colour theme">Theme</button>
 </header>
 <div class="banner" id="banner"></div>
@@ -110,6 +113,10 @@ header .wordmark{font-family:var(--disp)}
   </section>
 </main>
 <main id="proof" style="display:none;grid-template-columns:1fr"><section class="view" id="proofbody"></section></main>
+<main id="ent" style="display:none">
+  <aside><h6>Entities in the graph</h6><input id="entq" placeholder="Filter: Google, Altman, NFL..."><div id="entlist"></div></aside>
+  <section class="view" id="entbody"></section>
+</main>
 </div>
 
 <script>
@@ -133,6 +140,7 @@ async function boot() {
   if (P.get("asof") && !LIVE) { $("#asofsel").selectedIndex = +P.get("asof"); show(); }
   await renderProof(); await renderHero();
   if (P.get("tab") === "proof") $("#t-proof").click();
+  else if (P.get("tab") === "ent") $("#t-ent").click();
 }
 
 function pick(q, btn) {
@@ -265,12 +273,14 @@ function render(a, title, isVector) {
   const maxw = Math.max(1, ...(((a.path || {}).walk || []).map(w => w.articles_walked)));
   const walk = ((a.path || {}).walk || []).map(w => `<li>Outlet <b>${esc(w.outlet)}</b> <span class="mono">-PUBLISHED-></span> <span class="depth"><span class="depth-bar"><i style="width:${Math.round(100 * w.articles_walked / maxw)}%"></i></span><span class="mono">${w.articles_walked}</span></span> articles${a.as_of ? ` dated on or before ${esc(a.as_of)}` : ""}${(a.path.per_outlet || {})[w.outlet] != null ? `, ${a.path.per_outlet[w.outlet]} passages ranked inside this outlet` : ""}</li>`).join("");
   const other = !walk ? `<li>${esc((a.path || {}).kind || "")}${(a.path || {}).seeds ? `, ${(a.path.seeds || []).length} seeds` : ""}</li>` : "";
+  const nex = (((a.path || {}).extras) || []).length;
+  const exli = nex ? `<li>Entity links added <b>${nex}</b> article${nex > 1 ? "s" : ""} outside the named outlets' own coverage</li>` : "";
   const tok = (a.prompt_tokens || 0) + (a.completion_tokens || 0), lat = (a.retrieval_s || 0) + (a.generation_s || 0);
   return `<div class="card"><div class="h6">${esc(title)} ${a.as_of ? `<span class="badge acc">as of ${esc(a.as_of)}</span>` : ""}${leaks ? `<span class="badge bad">${leaks} passage(s) dated after the as-of date</span>` : (a.as_of && !isVector ? `<span class="badge ok">0 leaks</span>` : "")}</div>
     <div class="answer">${ans}</div>${sides}
     <div class="dfacts"><span><i>As of</i><b>${esc(a.as_of || "no cut-off")}</b></span><span><i>Outlets</i><b>${esc((a.outlets || []).join(", ") || "none named")}</b></span><span><i>Passages</i><b>${cites.length}</b></span><span><i>Cited</i><b>${cites.filter(c => c.cited).length}</b></span><span><i>Tokens</i><b>${tok}</b></span><span><i>Latency</i><b>${lat.toFixed(2)}s</b></span></div>
     <details open><summary>Receipt</summary>
-      <ol class="path">${walk}${other}</ol>
+      <ol class="path">${walk}${exli}${other}</ol>
       ${receiptGraph(a, cites)}
       <table><thead><tr><th>[n]</th><th>Outlet</th><th class="num">Date</th><th>Article</th></tr></thead><tbody>
       ${cites.map(c => `<tr class="rg-row ${c.cited ? "cited" : ""} ${c.after_as_of ? "leak" : ""}" data-n="${c.n}"><td class="mono">[${c.n}]${c.cited ? " *" : ""}</td><td>${esc(c.outlet)}</td><td class="num">${esc(c.date)}</td>
@@ -282,23 +292,25 @@ function render(a, title, isVector) {
 
 async function renderHero() {
   const s = LIVE ? await (await fetch("/api/summary")).json().catch(() => null) : REPLAY.summary; if (!s || !s.systems) return;
-  const V = s.systems.vector, D = s.systems.dossier, C = s.systems.vector_outlet;
+  const V = s.systems.vector, D = s.systems.dossier, C = s.systems.articles || s.systems.vector_outlet;
   $("#hero").innerHTML = `<h1>What each outlet reported, and only what was known by your date.</h1>
    <p>Ask across outlets, pick an as-of date, and read the receipt: the edges walked, numbered sources you can open, tokens and latency. Measured on ${D.n} MultiHop-RAG questions; every number below is generated by <span class="mono">make eval</span>.</p>
    ${!LIVE ? `<div class="stops">
     <button type="button" data-stop="leak"><b>1</b> Leak case: vector saw 3 later-dated passages, Dossier 0</button>
     <button type="button" data-stop="control"><b>2</b> The no-graph control</button>
-    <button type="button" data-stop="failure"><b>3</b> A known failure: side summaries disagree</button>
+    <button type="button" data-stop="entities"><b>3</b> The graph from the other side: pick an entity</button>
+    <button type="button" data-stop="failure"><b>4</b> A known failure: side summaries disagree</button>
    </div>` : ""}
    <div class="tiles">
     <div class="tile"><div class="k">Later-dated article in context</div><div class="v">${D.temporal_questions_with_leak_in_context} of ${D.temporal_n}</div><div class="s">vector RAG: ${V.temporal_questions_with_leak_in_context} of ${V.temporal_n} temporal questions</div></div>
     <div class="tile"><div class="k">Evidence recall in context</div><div class="v">${D.recall_pct}%</div><div class="s">vector RAG: ${V.recall_pct}%</div></div>
     <div class="tile"><div class="k">Official accuracy</div><div class="v">${(D.official_robust ?? D.official).toFixed(1)}% vs ${(V.official_robust ?? V.official).toFixed(1)}%</div><div class="s">a tie: confidence interval includes zero</div></div>
-    ${C ? `<div class="tile"><div class="k">Control, no graph</div><div class="v">${C.recall_pct}% recall</div><div class="s">vector + same outlet/date filter matches: the filter does the work</div></div>` : ""}
+    ${C ? `<div class="tile"><div class="k">Control, no graph</div><div class="v">${C.recall_pct}% recall</div><div class="s">same outlet/date filter and packer, no entity links</div></div>` : ""}
    </div>`;
   document.querySelectorAll(".stops button").forEach(b => b.onclick = () => {
     const k = b.dataset.stop;
     if (k === "control") { $("#t-proof").click(); history.replaceState(null, "", "?tab=proof"); window.scrollTo(0, 0); return; }
+    if (k === "entities") { $("#t-ent").click(); window.scrollTo(0, 0); return; }
     const i = k === "leak" ? 89 : 7;
     $("#t-ask").click(); history.replaceState(null, "", "?q=" + i);
     pick(REPLAY.questions[i], document.querySelectorAll(".q")[i]);
@@ -308,21 +320,83 @@ async function renderHero() {
 async function renderProof() {
   let s = LIVE ? await (await fetch("/api/summary")).json().catch(() => null) : REPLAY.summary;
   if (!s || !s.systems) { $("#proofbody").innerHTML = "<p class=mute>No results yet. Run make eval.</p>"; return; }
-  const N = {vector: "Vector RAG", bm25: "BM25", vector_outlet: "Vector + filter", graph: "SelfGraph retrieve", dossier: "Dossier"};
+  const N = {vector: "Vector RAG", bm25: "BM25", vector_outlet: "Vector + filter", articles: "Filter + article packer", graph: "SelfGraph retrieve", dossier: "Dossier"};
   const rows = Object.entries(s.systems).map(([k, m]) => `<tr><td>${N[k]}</td><td class=num>${m.n}</td><td class=num>${m.official}</td><td class=num>${m.official_robust}</td><td class=num>${m.strict_robust}</td><td class=num>${m.blank}</td><td class=num>${m.prompt_tokens_per_q}</td><td class=num>${m.usd_per_q.toFixed(5)}</td><td class=num>${m.latency_p50_s}</td><td class=num>${m.latency_p95_s}</td><td class=num>${m.temporal_cited_leaks} / ${m.temporal_questions_with_leak_in_context} of ${m.temporal_n}</td></tr>`).join("");
   const T = ["inference_query", "comparison_query", "temporal_query", "null_query"];
   const bt = Object.entries(s.systems).map(([k, m]) => `<tr><td>${N[k]}</td>${T.map(t => `<td class=num>${m.by_type[t] ? m.by_type[t].official : "-"}</td>`).join("")}</tr>`).join("");
   const pairs = Object.entries(s.pairs || {}).filter(([k]) => k.endsWith(":official")).map(([k, v]) => `<li><span class=mono>${esc(k.replace(":official", ""))}</span>: ${v.diff_pts > 0 ? "+" : ""}${v.diff_pts} pts, 95% CI [${v.ci95[0]}, ${v.ci95[1]}], n=${v.n}</li>`).join("");
   $("#proofbody").innerHTML = `<div class=card><div class=h6>Results on the 200-question slice (MultiHop-RAG word-set accuracy)</div>
-   <div class=scrollx><table><thead><tr><th>System</th><th class=num>n</th><th class=num>Verbatim %</th><th class=num>Robust %</th><th class=num>Strict %</th><th class=num>Blank</th><th class=num>Tok/q</th><th class=num>USD/q*</th><th class=num>p50 s</th><th class=num>p95 s</th><th class=num>Leaks: cited / in context</th></tr></thead><tbody>${rows}</tbody></table></div><p class=mute style="font-size:12px;margin:8px 0 0">Vector + filter = the same outlet/date filter with no graph. SelfGraph retrieve = no outlet/date edges, first 60 questions. Leaks = temporal answers whose context held a later-dated passage.</p></div>
+   <div class=scrollx><table><thead><tr><th>System</th><th class=num>n</th><th class=num>Verbatim %</th><th class=num>Robust %</th><th class=num>Strict %</th><th class=num>Blank</th><th class=num>Tok/q</th><th class=num>USD/q*</th><th class=num>p50 s</th><th class=num>p95 s</th><th class=num>Leaks: cited / in context</th></tr></thead><tbody>${rows}</tbody></table></div><p class=mute style="font-size:12px;margin:8px 0 0">Vector + filter = the same outlet/date filter with round-robin chunks, no graph. Filter + article packer = the same filter with one chunk per article, no entity links; Dossier adds only the graph's entity-linked extras. SelfGraph retrieve = no outlet/date edges, first 60 questions. Leaks = temporal answers whose context held a later-dated passage.</p></div>
    <div class=card><div class=h6>Official accuracy by question type, verbatim scorer</div><table><thead><tr><th>System</th>${T.map(t => `<th class=num>${t.replace("_query", "")}</th>`).join("")}</tr></thead><tbody>${bt}</tbody></table></div>
    <div class=card><div class=h6>Paired bootstrap on accuracy difference</div><ul>${pairs}</ul><p class=mute style="font-size:12px"><b>Read this:</b> vector RAG with the same outlet and date filter (no graph) matches Dossier on recall and leaks, and accuracy is a tie. The robust parse is our addition after seeing outputs; the verbatim column is the benchmark's own rule. * USD uses an assumed price, see README. Numbers are generated by make eval; this page does not edit them.</p></div>`;
 }
 
+// ---- Entities: the graph's other way in ---------------------------------------------------------------
+// The desk starts from a question and a named outlet. This starts from a thing: every article the graph's
+// entity links attach to one company, person or place, whichever outlet published it.
+let ENT = null;
+async function loadEntities() {
+  if (ENT) return ENT;
+  try { ENT = await (await fetch("entities.json")).json(); } catch (e) { ENT = {articles: [], entities: []}; }
+  return ENT;
+}
+function entList(filter) {
+  const E = (ENT && ENT.entities) || [], f = (filter || "").trim().toLowerCase();
+  const keep = [];
+  for (let i = 0; i < E.length && keep.length < 300; i++) {
+    const e = E[i];
+    if (!f || e.name.toLowerCase().includes(f) || (e.aliases || []).some(a => a.toLowerCase().includes(f))) keep.push(i);
+  }
+  $("#entlist").innerHTML = keep.length
+    ? keep.map(i => `<button class="q" data-n="${i}"><small>${E[i].arts.length} article${E[i].arts.length > 1 ? "s" : ""}</small>${esc(E[i].name)}</button>`).join("")
+    : "<p class=mute style='font-size:12.5px'>No entity matches. The page covers entities the graph links to two or more articles of the benchmark collection.</p>";
+  document.querySelectorAll("#entlist .q").forEach(b => b.onclick = () => selectEntity(+b.dataset.n, b));
+}
+function selectEntity(n, btn) {
+  const e = ENT.entities[n], A = ENT.articles; if (!e) return;
+  document.querySelectorAll("#entlist .q").forEach(b => b.removeAttribute("aria-current")); if (btn) btn.setAttribute("aria-current", "true");
+  const rows = e.arts.map(i => ({o: A[i][0], d: A[i][1], t: A[i][2], u: A[i][3]})).sort((a, b) => a.d.localeCompare(b.d) || a.o.localeCompare(b.o));
+  const outs = [...new Set(rows.map(r => r.o))];
+  const qids = (e.qids || []).filter(id => REPLAY && REPLAY.questions.some(x => x.qid === id));
+  const asked = qids.length ? `<p class=mute style="font-size:12.5px;margin:8px 0 0">Named in <b>${qids.length}</b> benchmark question${qids.length > 1 ? "s" : ""}: ${qids.slice(0, 6).map(id => { const i = REPLAY.questions.findIndex(x => x.qid === id); return `<button class="linkq" data-i="${i}">${esc(REPLAY.questions[i].query.slice(0, 70))}${REPLAY.questions[i].query.length > 70 ? "..." : ""}</button>`; }).join(" ")}</p>` : "";
+  $("#entbody").innerHTML = `<div class=card><div class=h6>Entity dossier</div>
+    <div style="font:600 22px/1.25 var(--disp);margin:2px 0 10px">${esc(e.name)}</div>
+    <div class=dfacts><span><i>Articles</i><b>${rows.length}</b></span><span><i>Outlets</i><b>${outs.length}</b></span><span><i>Window</i><b>${esc(rows[0].d)} to ${esc(rows[rows.length - 1].d)}</b></span></div>
+    <p class=mute style="font-size:12.5px;margin:10px 0 0">Everything in the benchmark collection the graph attaches to <b>${esc(e.name)}</b>, whichever outlet published it. The desk starts from a question and an outlet; this starts from a thing. Links open the original article.</p>${asked}</div>
+    <div class=card><div class=scrollx><table><thead><tr><th class=num>Date</th><th>Outlet</th><th>Article</th></tr></thead><tbody>
+    ${rows.map(r => `<tr><td class=num>${esc(r.d)}</td><td>${esc(r.o)}</td><td><a href="${esc(r.u)}" target="_blank" rel="noopener">${esc(r.t)}</a></td></tr>`).join("")}
+    </tbody></table></div></div>`;
+  document.querySelectorAll("#entbody .linkq").forEach(b => b.onclick = () => {
+    const i = +b.dataset.i; setTab("desk"); history.replaceState(null, "", "?q=" + i);
+    pick(REPLAY.questions[i], document.querySelectorAll(".q")[i]);
+    $("#out").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+}
+let ENT_READY = false;
+async function openEntities() {
+  await loadEntities();
+  if (ENT_READY) return;
+  ENT_READY = true;
+  $("#entq").oninput = () => entList($("#entq").value);
+  entList("");
+  const E = (ENT && ENT.entities) || [];
+  let n = E.findIndex(e => e.type === "Organization" || e.type === "Person"); if (n < 0) n = 0;
+  if (E.length) selectEntity(n, document.querySelector(`#entlist .q[data-n="${n}"]`));
+  else $("#entbody").innerHTML = "<div class=card><span class=mute>Run <span class=mono>make entities</span> to export the graph's entity links.</span></div>";
+}
+function setTab(name) {
+  for (const [k, sel] of Object.entries({Desk: "#desk", Ent: "#ent", Proof: "#proof"}))
+    $(sel).style.display = k.toLowerCase() === name ? (name === "proof" ? "grid" : "") : "none";
+  for (const k of ["ask", "ent", "proof"]) $("#t-" + k).setAttribute("aria-selected", k === (name === "desk" ? "ask" : name));
+  $("#hero").style.display = name === "desk" ? "" : "none";
+  if (name === "ent") openEntities();
+}
+
 $("#ask").onclick = show; $("#asofsel").onchange = show;
 $("#vs").onchange = show;
-$("#t-ask").onclick = () => { $("#desk").style.display = ""; $("#proof").style.display = "none"; $("#t-ask").setAttribute("aria-selected", true); $("#t-proof").setAttribute("aria-selected", false) };
-$("#t-proof").onclick = () => { $("#desk").style.display = "none"; $("#proof").style.display = "grid"; $("#t-proof").setAttribute("aria-selected", true); $("#t-ask").setAttribute("aria-selected", false) };
+$("#t-ask").onclick = () => { setTab("desk"); history.replaceState(null, "", "?tab=desk") };
+$("#t-ent").onclick = () => { setTab("ent"); history.replaceState(null, "", "?tab=ent") };
+$("#t-proof").onclick = () => { setTab("proof"); history.replaceState(null, "", "?tab=proof") };
 $("#theme").onclick = () => { const d = document.documentElement, t = d.dataset.theme === "dark" ? "light" : "dark"; d.dataset.theme = t; try { localStorage.setItem("theme", t) } catch (e) {} };
 boot();
 </script>
