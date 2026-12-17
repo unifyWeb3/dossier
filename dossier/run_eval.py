@@ -9,10 +9,16 @@ SYSTEMS = ["vector", "bm25", "vector_outlet", "articles", "graph", "dossier"]   
 
 
 async def run(args):
-    q = queries(); ids = eval_ids(args.n) if args.split == "test" else split_ids(args.split)[:args.n]
+    q = queries()
+    # The store is scoped to the split's whole evidence corpus, not to a --n slice: the cached SelfGraph
+    # ablation can return a passage from any article in that corpus.
+    if args.split == "test":
+        ids, scope = eval_ids(args.n), None
+    else:
+        scope = split_ids(args.split); ids = scope[:args.n]
     out_dir = ROOT / args.out; out_dir.mkdir(exist_ok=True)
     sem = asyncio.Semaphore(args.conc)
-    async with Dossier(ids) as D:
+    async with Dossier(scope) as D:
         for sysname in args.systems:
             rows = [None] * len(ids)
             part = open(out_dir / f"{sysname}.jsonl", "w")   # rows are appended as they finish, so a partial run is usable
